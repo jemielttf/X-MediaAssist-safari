@@ -47,6 +47,16 @@ test("app catalog covers AppKit and WKWebView keys in both languages", async () 
   }
 });
 
+test("popup and app accessibility labels and descriptions reference existing elements", async () => {
+  for (const path of ["Extension/popup.html", "X Media Assist/X Media Assist/Resources/Base.lproj/Main.html"]) {
+    const html = await read(path);
+    const ids = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]));
+    for (const [, references] of html.matchAll(/aria-(?:labelledby|describedby)="([^"]+)"/g)) {
+      for (const id of references.split(/\s+/)) assert.ok(ids.has(id), `${path}: missing #${id}`);
+    }
+  }
+});
+
 test("localization applies text safely and marks the document language", () => {
   for (const language of ["ja", "en", "fr"]) {
     const { XMediaI18n: i18n } = context(language);

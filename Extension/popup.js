@@ -8,8 +8,11 @@ const button = document.getElementById("save");
 const status = document.getElementById("status");
 const reveal = document.getElementById("reveal");
 const gifFields = document.getElementById("gif-options");
+const formats = document.querySelectorAll('input[name="format"]');
+const sendMessage = message => browser.runtime.sendMessage(message);
 let gifOptionsReady = false;
 let downloading = false;
+let saveGeneration = 0;
 // Files of the last save, for "Show in Finder", and the result text shown with them.
 let saved = [];
 let resultText = "";
@@ -21,13 +24,20 @@ const check = (name, value) => { document.querySelector(`input[name="${name}"][v
 function updateGIFControls() {
   gifFields.disabled = !gifOptionsReady || downloading || checkedValue("format") === "mp4";
 }
-document.querySelectorAll('input[name="format"]')
-  .forEach(control => control.addEventListener("change", updateGIFControls));
+formats.forEach(control => control.addEventListener("change", updateGIFControls));
+
+function setDownloading(active) {
+  downloading = active;
+  button.disabled = active;
+  input.disabled = active;
+  formats.forEach(control => { control.disabled = active; });
+  updateGIFControls();
+}
 
 // Preselect the base GIF settings. On failure, saves omit gifOptions so the background
 // re-reads the base settings itself.
 const loadGIFOptions = XMediaCore.withTimeout(
-  () => browser.runtime.sendMessage({ type: "getGIFOptions" }), 15000, t("gif_options_load_failed")
+  () => sendMessage({ type: "getGIFOptions" }), 15000, t("gif_options_load_failed")
 ).then(reply => {
   if (!reply?.ok) throw new Error(reply?.error || t("gif_options_load_failed"));
   const options = XMediaCore.validateGIFOptions(reply.gifOptions);
@@ -48,16 +58,19 @@ browser.tabs.query({ active: true, currentWindow: true })
 
 document.getElementById("download-form").addEventListener("submit", async event => {
   event.preventDefault();
+  if (downloading) return;
+  saveGeneration++;
+  reveal.hidden = true;
+  reveal.disabled = false;
   const postId = XMediaCore.parsePostURL(input.value.trim());
   if (!postId) {
     status.textContent = t("invalid_post_url");
     return;
   }
 
-  button.disabled = true;
-  downloading = true;
-  reveal.hidden = true;
-  updateGIFControls();
+  // Capture the format together with the URL, before waiting for the base settings.
+  const format = checkedValue("format");
+  setDownloading(true);
   const showProgress = progress => {
     status.textContent = `${XMediaCore.progressMessage(progress)}\n${t("keep_popup_open")}`;
   };
@@ -70,8 +83,7 @@ document.getElementById("download-form").addEventListener("submit", async event 
       scale: Number(checkedValue("gif-scale"))
     } : undefined;
     const result = await XMediaCore.requestDownload(
-      postId, message => browser.runtime.sendMessage(message), checkedValue("format"), gifOptions,
-      { onProgress: showProgress });
+      postId, sendMessage, format, gifOptions, { onProgress: showProgress });
     resultText = XMediaCore.resultMessage(result);
     saved = Array.isArray(result?.saved) ? result.saved.filter(XMediaCore.isSavedFilename) : [];
   } catch (error) {
@@ -80,21 +92,16 @@ document.getElementById("download-form").addEventListener("submit", async event 
   } finally {
     status.textContent = resultText;
     reveal.hidden = saved.length === 0;
-    button.disabled = false;
-    downloading = false;
-    updateGIFControls();
+    setDownloading(false);
   }
 });
 
 reveal.addEventListener("click", async () => {
-  if (reveal.disabled) return;
+  if (reveal.hidden || reveal.disabled) return;
+  const generation = saveGeneration;
   reveal.disabled = true;
-  try {
-    const reply = await XMediaCore.withTimeout(
-      () => browser.runtime.sendMessage({ type: "revealFiles", filenames: saved }),
-      XMediaCore.REVEAL_TIMEOUT_MS, t("reveal_failed"));
-    status.textContent = reply?.ok ? resultText : `${resultText}\n${reply?.error || t("reveal_failed")}`;
-  } catch {
-    status.textContent = `${resultText}\n${t("reveal_failed")}`;
-  } finally { reveal.disabled = false; }
+  const error = await XMediaCore.revealError(saved, sendMessage);
+  if (generation !== saveGeneration) return;
+  status.textContent = error ? `${resultText}\n${error}` : resultText;
+  reveal.disabled = false;
 });

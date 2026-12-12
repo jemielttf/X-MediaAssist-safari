@@ -12,14 +12,19 @@ final class GIFConversionTests: XCTestCase {
         return url
     }
 
-    /// Writes an H.264 test video. Even frames are red, odd frames blue.
-    func makeVideo(_ url: URL, rotated: Bool = false, width: Int = 64, height: Int = 32,
-                   times: [Double] = [0, 0.1, 0.2, 0.3], duration: Double = 0.4) async throws {
+    private func clockwise(height: CGFloat) -> CGAffineTransform {
+        CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: height, ty: 0)
+    }
+
+    /// Writes alternating red and blue H.264 frames, optionally with four distinct corners.
+    func makeVideo(_ url: URL, transform: CGAffineTransform = .identity, width: Int = 64, height: Int = 32,
+                   times: [Double] = [0, 0.1, 0.2, 0.3], duration: Double = 0.4,
+                   coloredCorners: Bool = false) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height
         ])
-        if rotated { input.transform = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: CGFloat(height), ty: 0) }
+        input.transform = transform
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
             kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height
@@ -39,9 +44,10 @@ final class GIFConversionTests: XCTestCase {
             let stride = CVPixelBufferGetBytesPerRow(pixels)
             for y in 0..<height { for x in 0..<width {
                 let n = y * stride + x * 4
-                bytes[n] = frame % 2 == 0 ? 0 : 255
-                bytes[n + 1] = UInt8((frame * 37) % 180)
-                bytes[n + 2] = frame % 2 == 0 ? 255 : 0
+                let red = (frame % 2 == 0) != (coloredCorners && x >= width / 2)
+                bytes[n] = red ? 0 : 255
+                bytes[n + 1] = coloredCorners ? (y < height / 2 ? 0 : 255) : UInt8((frame * 37) % 180)
+                bytes[n + 2] = red ? 255 : 0
                 bytes[n + 3] = 255
             } }
             CVPixelBufferUnlockBaseAddress(pixels, [])
@@ -112,7 +118,8 @@ final class GIFConversionTests: XCTestCase {
     func testRealEncoderPreservesHDOutputSizesAndOrientations() async throws {
         for rotated in [false, true] {
             let folder = try directory(), input = folder.appendingPathComponent("input.mp4")
-            try await makeVideo(input, rotated: rotated, width: 1280, height: 720, times: [0, 0.1], duration: 0.2)
+            try await makeVideo(input, transform: rotated ? clockwise(height: 720) : .identity,
+                                width: 1280, height: 720, times: [0, 0.1], duration: 0.2)
             for scale in [1.0, 0.75, 0.5] {
                 let output = folder.appendingPathComponent("\(scale).gif")
                 try await GIFConverter.convert(input, to: output, options: options(scale: scale))
@@ -122,6 +129,45 @@ final class GIFConversionTests: XCTestCase {
                 XCTAssertEqual(image.height, Int(Double(rotated ? 1280 : 720) * scale), "scale \(scale), rotated \(rotated)")
                 XCTAssertEqual(Double(image.width) / Double(image.height), rotated ? 9.0 / 16 : 16.0 / 9, accuracy: 0.000001)
             }
+        }
+    }
+
+    func testGIFCornersMatchAVFoundationForBothQuarterTurns() async throws {
+        // Sample the center of each quadrant. Threshold RGB to ignore compression noise.
+        func corners(_ image: CGImage) throws -> [Int] {
+            let width = image.width, height = image.height
+            let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                                  bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            defer { withExtendedLifetime(context) {} }
+            let bytes = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+            var colors = [Int]()
+            for y in [height / 4, 3 * height / 4] {
+                for x in [width / 4, 3 * width / 4] {
+                    let offset = 4 * (y * width + x)
+                    colors.append((bytes[offset] > 127 ? 4 : 0) + (bytes[offset + 1] > 127 ? 2 : 0)
+                                  + (bytes[offset + 2] > 127 ? 1 : 0))
+                }
+            }
+            return colors
+        }
+        let counterclockwise = CGAffineTransform(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: 128)
+        for transform in [CGAffineTransform.identity, clockwise(height: 64), counterclockwise] {
+            let folder = try directory(), input = folder.appendingPathComponent("input.mp4")
+            let output = folder.appendingPathComponent("output.gif")
+            try await makeVideo(input, transform: transform, width: 128, height: 64, coloredCorners: true)
+            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: input))
+            generator.appliesPreferredTrackTransform = true
+            generator.requestedTimeToleranceBefore = .zero
+            generator.requestedTimeToleranceAfter = .zero
+            let (reference, _) = try await generator.image(at: .zero)
+            let expected = try corners(reference)
+            XCTAssertEqual(Set(expected).count, 4)
+            try await GIFConverter.convert(input, to: output)
+            let source = try XCTUnwrap(CGImageSourceCreateWithURL(output as CFURL, nil))
+            let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            XCTAssertEqual(try corners(image), expected, "Track transform: \(transform)")
         }
     }
 
@@ -169,7 +215,7 @@ final class GIFConversionTests: XCTestCase {
     func testRealEncoderPreservesFramesTimingLoopAndOrientation() async throws {
         for rotated in [false, true] {
             let folder = try directory(), input = folder.appendingPathComponent("input.mp4"), output = folder.appendingPathComponent("output.gif")
-            try await makeVideo(input, rotated: rotated)
+            try await makeVideo(input, transform: rotated ? clockwise(height: 32) : .identity)
             try await GIFConverter.convert(input, to: output)
             let source = try XCTUnwrap(CGImageSourceCreateWithURL(output as CFURL, nil))
             XCTAssertEqual(CGImageSourceGetCount(source), 4)

@@ -8,12 +8,15 @@ let extensionBundleIdentifier = "com.jemielttf.XMediaAssist.Extension"
 /// message handler; Swift calls back into Script.js functions (show, showGIFOptions, ...).
 class ViewController: NSViewController, WKNavigationDelegate, WKScriptMessageHandler {
     private let preferences = AppPreferences()
+    private var stateRequest = 0
     @IBOutlet var webView: WKWebView!
 
     override func viewDidLoad() {
         super.viewDidLoad()
         webView.navigationDelegate = self
         webView.configuration.userContentController.add(self, name: "controller")
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshExtensionState),
+                                               name: NSApplication.didBecomeActiveNotification, object: nil)
         guard let page = Bundle.main.url(forResource: "Main", withExtension: "html"),
               let resources = Bundle.main.resourceURL else { return }
         // Localized strings must exist before Script.js runs.
@@ -25,6 +28,12 @@ class ViewController: NSViewController, WKNavigationDelegate, WKScriptMessageHan
         webView.loadFileURL(page, allowingReadAccessTo: resources)
     }
 
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        // The menu bar can reopen the same window without reloading Main.html.
+        refreshExtensionState()
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         do {
             let data = try JSONSerialization.data(withJSONObject: preferences.gifOptions().message)
@@ -32,13 +41,20 @@ class ViewController: NSViewController, WKNavigationDelegate, WKScriptMessageHan
                 webView.evaluateJavaScript("showGIFOptions(\(json))")
             }
         } catch { webView.evaluateJavaScript("showGIFError()") }
+        refreshExtensionState()
+    }
 
+    @objc private func refreshExtensionState() {
+        guard webView.url != nil, !webView.isLoading else { return }
+        // An earlier query may finish after the user returns from Safari Settings.
+        stateRequest += 1
+        let request = stateRequest
         SFSafariExtensionManager.getStateOfSafariExtension(
             withIdentifier: extensionBundleIdentifier
         ) { [weak self] state, _ in
             DispatchQueue.main.async {
-                guard let state else { return }
-                self?.webView.evaluateJavaScript("show(\(state.isEnabled))")
+                guard let self, request == self.stateRequest, let state else { return }
+                self.webView.evaluateJavaScript("show(\(state.isEnabled))")
             }
         }
     }

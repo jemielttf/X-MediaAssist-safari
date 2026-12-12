@@ -359,7 +359,7 @@ final class MediaDownloadTests: XCTestCase {
         let folder = try directory().appendingPathComponent("missing-directory")
         XCTAssertThrowsError(try download("ok", into: folder).get())
     }
-    func testRedirectBoundaryRejectsDifferentHostAndExcessHops() throws {
+    func testRedirectAllowsOnlyThreeHops() throws {
         let downloader = MediaDownload(request: try MediaDownloadRequest(message: message()), directory: try directory()) { _ in }
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }
@@ -370,6 +370,13 @@ final class MediaDownloadTests: XCTestCase {
                 XCTAssertEqual(request != nil, index <= 3)
             }
         }
+    }
+    func testFirstRedirectRejectsDifferentHost() throws {
+        let downloader = MediaDownload(request: try MediaDownloadRequest(message: message()), directory: try directory()) { _ in }
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let task = session.dataTask(with: URL(string: "https://video.twimg.com/a.mp4")!)
+        let response = HTTPURLResponse(url: task.originalRequest!.url!, statusCode: 302, httpVersion: nil, headerFields: nil)!
         let offHost = URLRequest(url: URL(string: "https://evil.test/a.mp4")!)
         downloader.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: offHost) {
             XCTAssertNil($0)

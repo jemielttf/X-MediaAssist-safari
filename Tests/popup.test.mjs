@@ -69,6 +69,33 @@ test("popup loads GIF defaults and sends the selected options once", async () =>
   assert.equal(ui.timers.size, 0);
 });
 
+test("popup captures URL and format together and locks inputs while waiting for settings", async () => {
+  let settings;
+  const downloads = [];
+  const ui = popup(message => {
+    if (message.type === "getGIFOptions") return new Promise(resolve => { settings = resolve; });
+    if (message.type === "checkConnection") return { ok: true, instance: "background" };
+    downloads.push(message);
+    return { ok: true, saved: ["example-123-1.gif"] };
+  });
+  await settle();
+  const saving = ui.submit();
+  assert.equal(ui.elements["post-url"].disabled, true);
+  assert.ok(ui.groups.format.every(control => control.disabled));
+  // Even a programmatic change must not change an already submitted request.
+  ui.elements["post-url"].value = "https://x.com/example/status/456";
+  ui.groups.format[1].checked = true;
+  await ui.submit();
+  settings({ ok: true, gifOptions: { quality: 95, maximumFrameRate: 20, scale: 1 } });
+  await saving;
+  assert.deepEqual(downloads.map(m => [m.postId, m.format]), [["123", "auto"]]);
+  assert.equal(ui.elements["post-url"].disabled, false);
+  assert.ok(ui.groups.format.every(control => !control.disabled));
+  assert.equal(ui.elements["gif-options"].disabled, true);
+  await ui.submit();
+  assert.deepEqual(downloads.map(m => [m.postId, m.format]), [["123", "auto"], ["456", "mp4"]]);
+});
+
 test("popup preserves the base-settings retry path after GIF settings fail", async () => {
   const messages = [];
   const ui = popup(async message => {
@@ -104,6 +131,8 @@ test("lost GIF settings and connection replies release the popup without startin
   ui.expire();
   await saving;
   assert.equal(ui.elements.save.disabled, false);
+  assert.equal(ui.elements["post-url"].disabled, false);
+  assert.ok(ui.groups.format.every(control => !control.disabled));
   assert.equal(ui.elements["gif-options"].disabled, true);
   assert.match(ui.elements.status.textContent, /接続が切れ/);
   assert.equal(ui.timers.size, 0);
@@ -172,5 +201,38 @@ test("popup re-enables the Finder button and shows an error when the reveal repl
   await revealing;
   assert.equal(ui.elements.reveal.disabled, false);
   assert.equal(ui.elements.status.textContent, `${result}\nFinderで表示できませんでした。`);
+  assert.equal(ui.timers.size, 0);
+});
+
+test("a previous Finder timeout cannot change a new result or unlock its pending Finder request", async () => {
+  const reveals = [];
+  const ui = popup(message => {
+    if (message.type === "getGIFOptions") return { ok: true, gifOptions: { quality: 95, maximumFrameRate: 20, scale: 1 } };
+    if (message.type === "checkConnection") return { ok: true, instance: "background" };
+    if (message.type === "revealFiles") return new Promise(resolve => {
+      reveals.push({ file: message.filenames[0], resolve });
+    });
+    return { ok: true, saved: [`example-${message.postId}-1.mp4`] };
+  });
+  await ui.submit();
+  const first = ui.elements.reveal.listeners.click();
+  await settle();
+  const [timer, deadline] = [...ui.timers].find(([, value]) => value.milliseconds === 20000);
+  ui.elements["post-url"].value = "https://x.com/example/status/456";
+  await ui.submit();
+  const result = ui.elements.status.textContent;
+  assert.match(result, /example-456-1\.mp4/);
+  assert.equal(ui.elements.reveal.disabled, false);
+  const second = ui.elements.reveal.listeners.click();
+  await settle();
+  assert.deepEqual(reveals.map(r => r.file), ["example-123-1.mp4", "example-456-1.mp4"]);
+  ui.timers.delete(timer);
+  deadline.callback();
+  await first;
+  assert.equal(ui.elements.status.textContent, result);
+  assert.equal(ui.elements.reveal.disabled, true);
+  reveals[1].resolve({ ok: true });
+  await second;
+  assert.equal(ui.elements.reveal.disabled, false);
   assert.equal(ui.timers.size, 0);
 });

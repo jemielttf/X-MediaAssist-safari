@@ -148,6 +148,17 @@
 
   // --- Page/popup side: ask the background to save a post -----------------
 
+  // Return an empty string on success. The caller decides whether the result
+  // still belongs to the save currently shown on screen.
+  async function revealError(filenames, sendMessage) {
+    const failure = t("reveal_failed");
+    try {
+      const reply = await withTimeout(
+        () => sendMessage({ type: "revealFiles", filenames }), REVEAL_TIMEOUT_MS, failure);
+      return reply?.ok ? "" : reply?.error || failure;
+    } catch { return failure; }
+  }
+
   // `onProgress` receives the background's progress (or null) about once per `progressInterval`.
   async function requestDownload(postId, sendMessage, format = "auto", gifOptions,
     { connectionTimeout = 15000, checkInterval = 15000, onProgress, progressInterval = 1000 } = {}) {
@@ -304,7 +315,7 @@
 
   globalThis.XMediaCore = Object.freeze({
     t, NATIVE_APP, GIF_DEFAULTS, REVEAL_TIMEOUT_MS, validateGIFOptions, isPostId, parsePostURL, isXPage, isMP4URL,
-    isSavedFilename, syndicationURL, extractMedia, withTimeout, pingNative, requestDownload, downloadPost,
+    isSavedFilename, syndicationURL, extractMedia, withTimeout, pingNative, revealError, requestDownload, downloadPost,
     nativeError, progressMessage, resultMessage, notificationContent
   });
 })();

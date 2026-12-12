@@ -179,7 +179,12 @@ struct GIFConverter {
               size.width > 0, size.height > 0 else { throw GIFConversionError.unsupported }
         guard duration <= limits.maximumDuration,
               size.width * size.height <= Double(limits.maximumInputPixels) else { throw GIFConversionError.limit }
-        let oriented = CGRect(origin: .zero, size: size).applying(source.transform)
+        // Track transforms use a top-left origin. Flip Y on input and output
+        // to use Core Image's Y-up coordinates. We normalize the
+        // transformed extent below, so no height-dependent translation is needed.
+        let flipY = CGAffineTransform(scaleX: 1, y: -1)
+        let imageTransform = flipY.concatenating(source.transform).concatenating(flipY)
+        let oriented = CGRect(origin: .zero, size: size).applying(imageTransform)
         _ = try outputRect(oriented, options: options, limits: limits)
 
         // 3. Encode. The encoder has blocking C calls; keep them off Swift's cooperative executor.
@@ -187,7 +192,7 @@ struct GIFConverter {
             encodingQueue.async {
                 do {
                     try encode(asset: source.asset, track: source.track, duration: duration,
-                               transform: source.transform, to: output, options: options,
+                               transform: imageTransform, to: output, options: options,
                                limits: limits, deadline: deadline, progress: progress)
                     continuation.resume()
                 } catch { continuation.resume(throwing: error) }
