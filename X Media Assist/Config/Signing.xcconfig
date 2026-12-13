@@ -3,9 +3,8 @@
 // Edit that file instead of choosing a Team in Signing & Capabilities,
 // which writes the Team ID back into project.pbxproj.
 
-MARKETING_VERSION = 0.3.7
-CURRENT_PROJECT_VERSION = 31
-
+MARKETING_VERSION = 0.3.8
+CURRENT_PROJECT_VERSION = 33
 DEVELOPMENT_TEAM =
 
 #include? "Signing.local.xcconfig"
