@@ -9,7 +9,9 @@ const status = document.getElementById("status");
 const reveal = document.getElementById("reveal");
 const gifFields = document.getElementById("gif-options");
 const formats = document.querySelectorAll('input[name="format"]');
+
 const sendMessage = message => browser.runtime.sendMessage(message);
+
 let gifOptionsReady = false;
 let downloading = false;
 let saveGeneration = 0;
@@ -18,12 +20,15 @@ let saved = [];
 let resultText = "";
 
 const checkedValue = name => document.querySelector(`input[name="${name}"]:checked`).value;
-const check = (name, value) => { document.querySelector(`input[name="${name}"][value="${value}"]`).checked = true; };
+const check = (name, value) => {
+  document.querySelector(`input[name="${name}"][value="${value}"]`).checked = true;
+};
 
 // GIF controls are usable only after the base settings load, and not while saving or in MP4 mode.
 function updateGIFControls() {
   gifFields.disabled = !gifOptionsReady || downloading || checkedValue("format") === "mp4";
 }
+
 formats.forEach(control => control.addEventListener("change", updateGIFControls));
 
 function setDownloading(active) {
@@ -37,10 +42,14 @@ function setDownloading(active) {
 // Preselect the base GIF settings. On failure, saves omit gifOptions so the background
 // re-reads the base settings itself.
 const loadGIFOptions = XMediaCore.withTimeout(
-  () => sendMessage({ type: "getGIFOptions" }), 15000, t("gif_options_load_failed")
+  () => sendMessage({ type: "getGIFOptions" }),
+  15000,
+  t("gif_options_load_failed")
 ).then(reply => {
   if (!reply?.ok) throw new Error(reply?.error || t("gif_options_load_failed"));
+
   const options = XMediaCore.validateGIFOptions(reply.gifOptions);
+
   check("gif-quality", options.quality);
   check("gif-fps", options.maximumFrameRate);
   check("gif-scale", options.scale);
@@ -59,9 +68,11 @@ browser.tabs.query({ active: true, currentWindow: true })
 document.getElementById("download-form").addEventListener("submit", async event => {
   event.preventDefault();
   if (downloading) return;
+
   saveGeneration++;
   reveal.hidden = true;
   reveal.disabled = false;
+
   const postId = XMediaCore.parsePostURL(input.value.trim());
   if (!postId) {
     status.textContent = t("invalid_post_url");
@@ -71,19 +82,29 @@ document.getElementById("download-form").addEventListener("submit", async event 
   // Capture the format together with the URL, before waiting for the base settings.
   const format = checkedValue("format");
   setDownloading(true);
+
   const showProgress = progress => {
     status.textContent = `${XMediaCore.progressMessage(progress)}\n${t("keep_popup_open")}`;
   };
   showProgress(null);
+
   try {
     await loadGIFOptions;
+
     const gifOptions = gifOptionsReady ? {
       quality: Number(checkedValue("gif-quality")),
       maximumFrameRate: Number(checkedValue("gif-fps")),
       scale: Number(checkedValue("gif-scale"))
     } : undefined;
+
     const result = await XMediaCore.requestDownload(
-      postId, sendMessage, format, gifOptions, { onProgress: showProgress });
+      postId,
+      sendMessage,
+      format,
+      gifOptions,
+      { onProgress: showProgress }
+    );
+
     resultText = XMediaCore.resultMessage(result);
     saved = Array.isArray(result?.saved) ? result.saved.filter(XMediaCore.isSavedFilename) : [];
   } catch (error) {
@@ -98,10 +119,13 @@ document.getElementById("download-form").addEventListener("submit", async event 
 
 reveal.addEventListener("click", async () => {
   if (reveal.hidden || reveal.disabled) return;
+
   const generation = saveGeneration;
   reveal.disabled = true;
+
   const error = await XMediaCore.revealError(saved, sendMessage);
   if (generation !== saveGeneration) return;
+
   status.textContent = error ? `${resultText}\n${error}` : resultText;
   reveal.disabled = false;
 });

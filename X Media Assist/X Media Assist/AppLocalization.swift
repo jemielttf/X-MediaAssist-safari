@@ -17,6 +17,7 @@ enum AppLocalization {
         let table = Bundle.main
             .url(forResource: "Localizable", withExtension: "strings", subdirectory: nil, localization: language)
             .flatMap { NSDictionary(contentsOf: $0) as? [String: String] } ?? [:]
+
         return ["language": language, "messages": table]
     }
 }

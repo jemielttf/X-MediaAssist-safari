@@ -24,7 +24,9 @@ fi
 # Publish only a complete file; leave the source template untouched.
 output="$SCRIPT_OUTPUT_FILE_0"
 mkdir -p "$(dirname "$output")"
+
 temporary=$(mktemp "$output.XXXXXX")
 trap 'rm -f "$temporary"' EXIT
+
 /usr/bin/sed "s/@MARKETING_VERSION@/$MARKETING_VERSION/g" "$SCRIPT_INPUT_FILE_0" > "$temporary"
 mv -f "$temporary" "$output"

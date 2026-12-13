@@ -1,5 +1,6 @@
 :root {
 	color-scheme: light dark;
+
 	--bg: #EEF0F4;
 	--surface: #fff;
 	--ink: #12151B;
@@ -12,6 +13,7 @@
 	--ok: #177642;
 	--ok-soft: #E3F5EB;
 	--shadow: 0 1px 2px rgba(18, 21, 27, .06), 0 12px 32px -12px rgba(18, 21, 27, .18);
+
 	box-sizing: border-box;
 	padding-top: env(safe-area-inset-top, 0px);
 	padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -61,6 +63,7 @@ body {
 body {
 	background: var(--bg);
 	color: var(--ink);
+
 	font: 14px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
 	-webkit-font-smoothing: antialiased;
 	font-feature-settings: "palt" 1;
@@ -86,6 +89,7 @@ header {
 	height: 60px;
 	border-radius: 15px;
 	background: linear-gradient(160deg, #2A2F3A, #0B0D12);
+
 	display: grid;
 	place-items: center;
 	box-shadow: 0 6px 16px -6px rgba(0, 0, 0, .5)
@@ -112,6 +116,7 @@ h1 {
 	gap: 10px;
 	margin: 18px 0 0;
 	padding: 10px 20px;
+
 	border-radius: 999px;
 	background: var(--ok-soft);
 	color: var(--ok);
@@ -177,6 +182,7 @@ li b {
 	background: var(--accent-soft);
 	color: var(--accent);
 	font-size: 13px;
+
 	display: grid;
 	place-items: center;
 	position: relative;
@@ -194,11 +200,13 @@ li span {
 	border-radius: 999px;
 	padding: 14px;
 	background: var(--accent);
+
 	color: var(--accent-ink);
 	font-size: 13.5px;
 	line-height: 1;
 	font-weight: 600;
 	font-family: inherit;
+
 	cursor: pointer;
 	transition: transform .15s, filter .15s;
 }
@@ -308,6 +316,7 @@ li span {
 	text-align: center;
 	padding: 4px 0;
 	border-radius: 999px;
+
 	font-size: 12px;
 	color: var(--sub);
 	transition: background .15s, color .15s, box-shadow .15s
@@ -361,6 +370,7 @@ footer {
 	align-items: center;
 	margin-top: 20px;
 	padding: 0 2px;
+
 	font-size: 12.5px;
 	color: var(--sub)
 }
@@ -371,6 +381,7 @@ footer {
 	color: var(--accent);
 	padding: 7px 14px;
 	border-radius: 99px;
+
 	font-size: 11px;
 	line-height: 1;
 	font-weight: 600;
@@ -392,8 +403,9 @@ footer {
 body.popup {
 	width: 380px;
 	margin-inline: auto;
+
 	/* Safari initially measures extension popups in a 1px viewport.
-     A viewport-relative width cap would prevent this width from sizing it. */
+	   A viewport-relative width cap would prevent this width from sizing it. */
 	max-width: none;
 }
 
@@ -434,6 +446,7 @@ body.popup {
 	padding: 0 14px;
 	border: 1px solid var(--line);
 	border-radius: 999px;
+
 	background: var(--surface);
 	color: var(--ink);
 	font: inherit;

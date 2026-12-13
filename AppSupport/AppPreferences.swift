@@ -8,6 +8,7 @@ import ServiceManagement
 @MainActor
 protocol LoginItemService {
     var status: SMAppService.Status { get }
+
     func register() throws
     func unregister() throws
 }
@@ -20,14 +21,19 @@ final class AppPreferences {
     private let gifPreferences: GIFPreferences?
     private let loginItem: any LoginItemService
 
-    init(defaults: UserDefaults = .standard, loginItem: any LoginItemService = SMAppService.mainApp,
-         gifPreferences: GIFPreferences? = nil) {
+    init(
+        defaults: UserDefaults = .standard,
+        loginItem: any LoginItemService = SMAppService.mainApp,
+        gifPreferences: GIFPreferences? = nil
+    ) {
         self.defaults = defaults
         self.loginItem = loginItem
         self.gifPreferences = gifPreferences
     }
 
-    func gifOptions() throws -> GIFConversionOptions { try (gifPreferences ?? GIFPreferences.appGroup()).options }
+    func gifOptions() throws -> GIFConversionOptions {
+        try (gifPreferences ?? GIFPreferences.appGroup()).options
+    }
 
     func setGIFOptions(_ options: GIFConversionOptions) throws {
         try (gifPreferences ?? GIFPreferences.appGroup()).options = options
@@ -40,6 +46,7 @@ final class AppPreferences {
 
     func setHidesDockIcon(_ hidden: Bool, applying apply: (Bool) -> Bool) -> Bool {
         guard apply(hidden) else { return false }
+
         hidesDockIcon = hidden
         return true
     }

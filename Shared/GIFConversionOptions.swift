@@ -9,7 +9,12 @@ public struct GIFConversionOptions: Equatable, Sendable {
     public let scale: Double
 
     public static let defaults = GIFConversionOptions()
-    private init() { quality = 95; maximumFrameRate = 20; scale = 1 }
+
+    private init() {
+        quality = 95
+        maximumFrameRate = 20
+        scale = 1
+    }
 
     public enum ValidationError: Error { case invalidOptions }
 
@@ -18,12 +23,17 @@ public struct GIFConversionOptions: Equatable, Sendable {
               Set(values.keys) == Set(["quality", "maximumFrameRate", "scale"]) else {
             throw ValidationError.invalidOptions
         }
+
         func number(_ key: String, allowed: [Double]) throws -> Double {
             guard let value = values[key] as? NSNumber,
                   CFGetTypeID(value) != CFBooleanGetTypeID(),
-                  allowed.contains(value.doubleValue) else { throw ValidationError.invalidOptions }
+                  allowed.contains(value.doubleValue) else {
+                throw ValidationError.invalidOptions
+            }
+
             return value.doubleValue
         }
+
         quality = Int(try number("quality", allowed: [95, 85, 70]))
         maximumFrameRate = try number("maximumFrameRate", allowed: [30, 25, 20, 15])
         scale = try number("scale", allowed: [1, 0.75, 0.5])
@@ -38,6 +48,7 @@ public struct GIFConversionOptions: Equatable, Sendable {
 public struct GIFPreferences {
     private let defaults: UserDefaults
     private static let key = "gifConversionOptions"
+
     public init(defaults: UserDefaults) { self.defaults = defaults }
 
     public static func appGroup(bundle: Bundle = .main) throws -> GIFPreferences {
@@ -46,6 +57,7 @@ public struct GIFPreferences {
               let defaults = UserDefaults(suiteName: suite) else {
             throw GIFConversionOptions.ValidationError.invalidOptions
         }
+
         return GIFPreferences(defaults: defaults)
     }
 
@@ -53,8 +65,10 @@ public struct GIFPreferences {
         get {
             guard let stored = defaults.dictionary(forKey: Self.key),
                   let options = try? GIFConversionOptions(message: stored) else { return .defaults }
+
             return options
         }
+
         nonmutating set { defaults.set(newValue.message, forKey: Self.key) }
     }
 }

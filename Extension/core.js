@@ -1,6 +1,7 @@
 /* Shared by the isolated content script, background, popup, and Node tests. */
 (() => {
   "use strict";
+
   const t = (...args) => globalThis.XMediaI18n.text(...args);
 
   // --- Native messaging protocol -------------------------------------------
@@ -11,10 +12,16 @@
 
   // Native error codes (MediaDownloadError.messageCode) -> localized message keys.
   const NATIVE_ERRORS = Object.freeze({
-    invalid_request: "native_invalid_request", invalid_response: "native_invalid_response",
-    too_large: "native_too_large", invalid_mp4: "native_invalid_mp4", busy: "save_busy",
-    write_failed: "native_write_failed", network: "native_network", not_found: "native_not_found"
+    invalid_request: "native_invalid_request",
+    invalid_response: "native_invalid_response",
+    too_large: "native_too_large",
+    invalid_mp4: "native_invalid_mp4",
+    busy: "save_busy",
+    write_failed: "native_write_failed",
+    network: "native_network",
+    not_found: "native_not_found"
   });
+
   // Native GIF fallback codes (GIFConversionError.warningCode); each is also a message key.
   const GIF_WARNINGS = new Set([
     "gif_unsupported", "gif_limit", "gif_encoding", "gif_timeout", "gif_busy", "gif_failed"
@@ -23,10 +30,12 @@
   // Prefer a localized message for known codes; fall back to the native text for unknown ones.
   function nativeError(reply) {
     if (Object.hasOwn(NATIVE_ERRORS, reply?.errorCode)) return t(NATIVE_ERRORS[reply.errorCode]);
+
     const status = reply?.httpStatus;
     if (reply?.errorCode === "http" && Number.isInteger(status) && status >= 100 && status <= 599) {
       return t("native_http", [status]);
     }
+
     return typeof reply?.error === "string" && reply.error ? reply.error : t("result_missing");
   }
 
@@ -41,6 +50,7 @@
         ![30, 25, 20, 15].includes(value.maximumFrameRate) || ![1, 0.75, 0.5].includes(value.scale)) {
       throw new Error(t("invalid_gif_options"));
     }
+
     return { quality: value.quality, maximumFrameRate: value.maximumFrameRate, scale: value.scale };
   }
 
@@ -57,39 +67,52 @@
   function parsePostURL(value) {
     try {
       const url = new URL(value);
+
       if (url.protocol !== "https:" || !HOSTS.has(url.hostname) || url.username || url.password || url.port) {
         return null;
       }
+
       return url.pathname.match(POST_PATH)?.[1] ?? null;
-    } catch { return null; }
+    } catch {
+      return null;
+    }
   }
 
   function isXPage(value) {
     try {
       const u = new URL(value);
+
       return u.protocol === "https:" && HOSTS.has(u.hostname) && !u.port && !u.username && !u.password;
-    } catch { return false; }
+    } catch {
+      return false;
+    }
   }
 
   // Same boundary as MediaDownloadRequest.isAllowedURL on the native side.
   function isMP4URL(value) {
     try {
       const u = new URL(value);
+
       return u.protocol === "https:" && u.hostname === "video.twimg.com" &&
         !u.port && !u.username && !u.password && !u.hash && u.pathname.endsWith(".mp4");
-    } catch { return false; }
+    } catch {
+      return false;
+    }
   }
 
   // Same names as MediaFile.savedFiles on the native side: "author-postID-index[ N].mp4|gif".
   const SAVED_FILENAME = /^[A-Za-z0-9_]{1,15}-[1-9][0-9]{0,19}-[1-4]( [1-9][0-9]{0,3})?\.(mp4|gif)$/;
+
   function isSavedFilename(value) { return typeof value === "string" && SAVED_FILENAME.test(value); }
 
   // --- Post metadata -------------------------------------------------------
 
   function syndicationURL(id) {
     if (!isPostId(id)) throw new Error(t("invalid_post_id"));
+
     // Public embed token, derived from the ID; no account credentials are used.
     const token = ((Number(id) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, "");
+
     return `https://cdn.syndication.twimg.com/tweet-result?id=${id}&lang=ja&token=${token}`;
   }
 
@@ -104,20 +127,26 @@
   function extractMedia(data, postId) {
     if (!isPostId(postId) || !data || data.id_str !== postId) throw new Error(t("post_unavailable"));
     if (!Array.isArray(data.mediaDetails)) throw new Error(t("no_downloadable_media"));
+
     const author = /^[A-Za-z0-9_]{1,15}$/.test(data.user?.screen_name ?? "") ? data.user.screen_name : "x";
     const result = [];
+
     for (const [index, media] of data.mediaDetails.entries()) {
       if (!["video", "animated_gif"].includes(media.type)) continue;
+
       // Highest bitrate first; resolution breaks ties (or ranks variants without a bitrate).
       const variants = (Array.isArray(media.video_info?.variants) ? media.video_info.variants : [])
         .filter(v => v?.content_type === "video/mp4" && isMP4URL(v.url))
         .sort((a, b) => (Number(b.bitrate) || 0) - (Number(a.bitrate) || 0) ||
           resolution(b.url) - resolution(a.url));
+
       if (!variants.length) throw new Error(t("no_mp4_variant", [index + 1]));
       result.push({ postId, author, mediaIndex: index + 1, mediaType: media.type, url: variants[0].url });
     }
+
     if (!result.length) throw new Error(t("no_video"));
     if (result.length > 4) throw new Error(t("unsupported_media"));
+
     return result;
   }
 
@@ -129,20 +158,31 @@
   // A rejected/timed-out message does not cancel native work. Never retry automatically.
   async function withTimeout(operation, milliseconds, message) {
     let timer;
+
     try {
       return await Promise.race([
         Promise.resolve().then(operation),
-        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message)), milliseconds); })
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error(message)), milliseconds);
+        })
       ]);
-    } finally { clearTimeout(timer); }
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   // Returns the native base GIF options (unvalidated). Any failure throws `message`.
   async function pingNative(sendNative, timeout, message) {
     let reply;
-    try { reply = await withTimeout(() => sendNative({ type: "ping" }), timeout, message); }
-    catch { throw new Error(message); }
+
+    try {
+      reply = await withTimeout(() => sendNative({ type: "ping" }), timeout, message);
+    } catch {
+      throw new Error(message);
+    }
+
     if (reply?.ok !== true || reply.protocolVersion !== NATIVE_PROTOCOL) throw new Error(message);
+
     return reply.gifOptions ?? GIF_DEFAULTS;
   }
 
@@ -152,26 +192,43 @@
   // still belongs to the save currently shown on screen.
   async function revealError(filenames, sendMessage) {
     const failure = t("reveal_failed");
+
     try {
       const reply = await withTimeout(
-        () => sendMessage({ type: "revealFiles", filenames }), REVEAL_TIMEOUT_MS, failure);
+        () => sendMessage({ type: "revealFiles", filenames }),
+        REVEAL_TIMEOUT_MS,
+        failure
+      );
+
       return reply?.ok ? "" : reply?.error || failure;
-    } catch { return failure; }
+    } catch {
+      return failure;
+    }
   }
 
   // `onProgress` receives the background's progress (or null) about once per `progressInterval`.
-  async function requestDownload(postId, sendMessage, format = "auto", gifOptions,
-    { connectionTimeout = 15000, checkInterval = 15000, onProgress, progressInterval = 1000 } = {}) {
+  async function requestDownload(
+    postId,
+    sendMessage,
+    format = "auto",
+    gifOptions,
+    { connectionTimeout = 15000, checkInterval = 15000, onProgress, progressInterval = 1000 } = {}
+  ) {
     const options = gifOptions === undefined ? {} : { gifOptions: validateGIFOptions(gifOptions) };
     const connectionError = t("extension_disconnected");
 
     // The background replies with an ID for its lifetime; a different ID means it restarted.
     async function checkConnection() {
-      const reply = await withTimeout(() => sendMessage({ type: "checkConnection" }),
-        connectionTimeout, connectionError);
+      const reply = await withTimeout(
+        () => sendMessage({ type: "checkConnection" }),
+        connectionTimeout,
+        connectionError
+      );
+
       if (reply?.ok !== true || typeof reply.instance !== "string") throw new Error(connectionError);
       return reply.instance;
     }
+
     const instance = await checkConnection();
 
     // Rejects once the background is lost or restarted while the save is pending.
@@ -181,22 +238,32 @@
         try {
           if (await checkConnection() !== instance) throw new Error(connectionError);
           if (!stopped) timer = setTimeout(check, checkInterval);
-        } catch { if (!stopped) reject(new Error(connectionError)); }
+        } catch {
+          if (!stopped) reject(new Error(connectionError));
+        }
       }
+
       timer = setTimeout(check, checkInterval);
     });
 
     // Progress is best effort: a failed or late poll is skipped. Only the connection
     // check above decides that the background was lost.
     let progressTimer;
+
     async function pollProgress() {
       try {
-        const reply = await withTimeout(() => sendMessage({ type: "getProgress", postId }),
-          connectionTimeout, connectionError);
+        const reply = await withTimeout(
+          () => sendMessage({ type: "getProgress", postId }),
+          connectionTimeout,
+          connectionError
+        );
+
         if (!stopped && reply?.ok === true) onProgress(reply.progress ?? null);
       } catch { /* skipped */ }
+
       if (!stopped) progressTimer = setTimeout(pollProgress, progressInterval);
     }
+
     if (onProgress) progressTimer = setTimeout(pollProgress, progressInterval);
 
     try {
@@ -206,8 +273,13 @@
         disconnected,
         Promise.resolve().then(() => sendMessage({ type: "downloadPost", postId, format, ...options }))
       ]);
+
       return await withTimeout(download, 45 * 60 * 1000, t("extension_result_timeout"));
-    } finally { stopped = true; clearTimeout(timer); clearTimeout(progressTimer); }
+    } finally {
+      stopped = true;
+      clearTimeout(timer);
+      clearTimeout(progressTimer);
+    }
   }
 
   // Status text while saving, from getProgress. Missing or malformed fields fall back
@@ -216,21 +288,28 @@
     const number = key => Number.isSafeInteger(progress?.[key]) && progress[key] >= 0 ? progress[key] : -1;
     const index = number("index"), count = number("count");
     if (index < 1) return t("progress_fetching");
+
     const prefix = count > 1 && index <= count ? `(${index}/${count}) ` : "";
     const megabytes = bytes => (bytes / 1e6).toFixed(1);
     const percent = (done, total) => String(Math.min(100, Math.floor(done / total * 100)));
+
     if (progress.phase === "converting") {
       const encoded = number("encodedFrames"), total = number("totalFrames");
+
       return prefix + (encoded >= 0 && total > 0
-        ? t("progress_converting_percent", [percent(encoded, total)]) : t("progress_converting"));
+        ? t("progress_converting_percent", [percent(encoded, total)])
+        : t("progress_converting"));
     }
+
     if (progress.phase === "downloading") {
       const received = number("receivedBytes"), expected = number("expectedBytes");
       if (received < 0) return prefix + t("progress_downloading");
+
       return prefix + (expected > 0
         ? t("progress_downloading_total", [megabytes(received), megabytes(expected), percent(received, expected)])
         : t("progress_downloading_bytes", [megabytes(received)]));
     }
+
     return prefix + t("progress_preparing");
   }
 
@@ -239,11 +318,17 @@
   // Never throws: returns { ok, saved, warnings, error? } so partial saves stay visible.
   // `onItem` is told which media item ({ index, count, basename }) is being saved.
   async function downloadPost(postId, {
-    fetchImpl = fetch, sendNative, connectionTimeout = 15000, downloadTimeout = 650000,
-    format = "auto", gifOptions, onItem
+    fetchImpl = fetch,
+    sendNative,
+    connectionTimeout = 15000,
+    downloadTimeout = 650000,
+    format = "auto",
+    gifOptions,
+    onItem
   }) {
     const saved = [];
     const warnings = [];
+
     try {
       // Check the native extension before fetching or starting any file writes.
       const baseGIFOptions = await pingNative(sendNative, connectionTimeout, t("native_unavailable"));
@@ -252,33 +337,55 @@
       let response;
       try {
         response = await fetchImpl(syndicationURL(postId), {
-          credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", cache: "no-store",
+          credentials: "omit",
+          redirect: "error",
+          referrerPolicy: "no-referrer",
+          cache: "no-store",
           signal: AbortSignal.timeout(20000)
         });
-      } catch { throw new Error(t("post_network_failed")); }
+      } catch {
+        throw new Error(t("post_network_failed"));
+      }
+
       if (response.status === 429) throw new Error(t("rate_limited"));
       if (!response.ok) throw new Error(t("post_http_failed", [response.status]));
+
       let data;
-      try { data = await response.json(); } catch { throw new Error(t("post_response_invalid")); }
+      try {
+        data = await response.json();
+      } catch {
+        throw new Error(t("post_response_invalid"));
+      }
 
       // Save sequentially; stop at the first failure and keep what was already saved.
       const media = extractMedia(data, postId);
+
       for (const [position, item] of media.entries()) {
         // Same as MediaDownloadRequest.basename, the key of native progress.
-        onItem?.({ index: position + 1, count: media.length, basename: `${item.author}-${postId}-${item.mediaIndex}` });
+        onItem?.({
+          index: position + 1,
+          count: media.length,
+          basename: `${item.author}-${postId}-${item.mediaIndex}`
+        });
+
         let reply;
         try {
           const request = { type: "download", ...item, format, gifOptions: resolvedGIFOptions };
           reply = await withTimeout(() => sendNative(request), downloadTimeout, "native timeout");
-        } catch { throw new Error(t("native_disconnected")); }
+        } catch {
+          throw new Error(t("native_disconnected"));
+        }
+
         if (!reply?.ok || typeof reply.filename !== "string") throw new Error(nativeError(reply));
         saved.push(reply.filename);
+
         // A GIF that fell back to MP4 is saved, but the result is reported as not fully ok.
         if (typeof reply.warning === "string") {
           const warning = GIF_WARNINGS.has(reply.warningCode) ? t(reply.warningCode) : reply.warning;
           warnings.push(`${reply.filename}: ${warning}`);
         }
       }
+
       return { ok: warnings.length === 0, saved, warnings };
     } catch (error) {
       return { ok: false, saved, warnings, error: error.message || t("save_failed") };
@@ -288,8 +395,10 @@
   // Status text for a downloadPost result. Saved files are always listed first.
   function resultMessage(result) {
     if (!result || typeof result.ok !== "boolean") return t("result_unknown");
+
     const saved = Array.isArray(result.saved) ? result.saved : [];
     const count = [saved.length];
+
     if (result.ok) return `${t(saved.length === 1 ? "saved_one" : "saved_many", count)}\n${saved.join("\n")}`;
 
     const savedPart = saved.length
@@ -297,6 +406,7 @@
       : "";
     const warning = Array.isArray(result.warnings) ? result.warnings.join("\n") : "";
     const problems = [warning, result.error].filter(Boolean).join("\n") || t("save_failed");
+
     return savedPart + problems;
   }
 
@@ -308,14 +418,18 @@
     const failed = result?.ok !== true && (typeof result?.error === "string" || !saved.length);
     const title = t(!failed ? "notify_saved" : saved.length ? "notify_partial" : "notify_failed");
     const body = result?.ok === true ? saved.join("\n") : resultMessage(result);
+
     const content = { title, body: body.slice(0, 2000) };
     const filenames = saved.filter(isSavedFilename);
+
     return filenames.length ? { ...content, filenames, revealTitle: t("show_in_finder") } : content;
   }
 
   globalThis.XMediaCore = Object.freeze({
-    t, NATIVE_APP, GIF_DEFAULTS, REVEAL_TIMEOUT_MS, validateGIFOptions, isPostId, parsePostURL, isXPage, isMP4URL,
-    isSavedFilename, syndicationURL, extractMedia, withTimeout, pingNative, revealError, requestDownload, downloadPost,
+    t, NATIVE_APP, GIF_DEFAULTS, REVEAL_TIMEOUT_MS,
+    validateGIFOptions, isPostId, parsePostURL, isXPage, isMP4URL, isSavedFilename,
+    syndicationURL, extractMedia,
+    withTimeout, pingNative, revealError, requestDownload, downloadPost,
     nativeError, progressMessage, resultMessage, notificationContent
   });
 })();

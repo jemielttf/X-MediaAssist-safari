@@ -15,32 +15,49 @@
 			<div class="icon" aria-hidden="true">
 				<img src="../X-Media-Assist.svg" width="60" height="60" alt="">
 			</div>
+
 			<div>
 				<h1>X Media Assist</h1>
 				<p class="lead" data-i18n="app_tagline">Save videos and animated GIFs from X.</p>
 			</div>
 		</header>
 
-		<div class="status" id="extension-status" role="status"><i aria-hidden="true"></i><span data-i18n="extension_enable_hint">Enable the extension in Safari Settings.</span></div>
+		<div class="status" id="extension-status" role="status">
+			<i aria-hidden="true"></i>
+			<span data-i18n="extension_enable_hint">Enable the extension in Safari Settings.</span>
+		</div>
 
 		<section class="card">
 			<h2 data-i18n="how_to_use">How to Use</h2>
+
 			<ol role="list">
-				<li><b aria-hidden="true">1</b><span data-i18n="step_enable">Enable X Media Assist in Safari → Settings → Extensions.</span></li>
-				<li><b aria-hidden="true">2</b><span data-i18n="step_access">Open a post on X and allow access to the website.</span></li>
-				<li><b aria-hidden="true">3</b><span data-i18n="step_save">Click “Save Video” to save to Downloads.</span></li>
+				<li>
+					<b aria-hidden="true">1</b>
+					<span data-i18n="step_enable">Enable X Media Assist in Safari → Settings → Extensions.</span>
+				</li>
+				<li>
+					<b aria-hidden="true">2</b>
+					<span data-i18n="step_access">Open a post on X and allow access to the website.</span>
+				</li>
+				<li>
+					<b aria-hidden="true">3</b>
+					<span data-i18n="step_save">Click “Save Video” to save to Downloads.</span>
+				</li>
 			</ol>
+
 			<button class="btn open-preferences" type="button" data-i18n="open_preferences">Open Safari Extension Settings</button>
 			<p id="error" role="status"></p>
 		</section>
 
 		<section class="card">
 			<div class="head">
-				<h2 id="gif-title" data-i18n="gif_settings">GIF Settings</h2><span class="tag" data-i18n="default_settings">Default Settings</span>
+				<h2 id="gif-title" data-i18n="gif_settings">GIF Settings</h2>
+				<span class="tag" data-i18n="default_settings">Default Settings</span>
 			</div>
-			<p id="gif-status" class="hint" role="status" data-i18n="gif_loading">Loading default settings…</p>
-			<fieldset id="gif-options" aria-labelledby="gif-title" aria-describedby="gif-status" disabled>
 
+			<p id="gif-status" class="hint" role="status" data-i18n="gif_loading">Loading default settings…</p>
+
+			<fieldset id="gif-options" aria-labelledby="gif-title" aria-describedby="gif-status" disabled>
 				<div class="row">
 					<span class="label" id="l-q" data-i18n="quality">Quality</span>
 					<div class="seg" role="radiogroup" aria-labelledby="l-q">
@@ -49,6 +66,7 @@
 						<label><input type="radio" name="gif-quality" value="70"><span data-i18n="quality_low">Low</span></label>
 					</div>
 				</div>
+
 				<div class="row">
 					<span class="label" id="l-f" data-i18n="max_frame_rate">Max FPS</span>
 					<div class="seg" role="radiogroup" aria-labelledby="l-f">
@@ -58,6 +76,7 @@
 						<label><input type="radio" name="gif-fps" value="15"><span>15 fps</span></label>
 					</div>
 				</div>
+
 				<div class="row">
 					<span class="label" id="l-s" data-i18n="output_size">Output Size</span>
 					<div class="seg" role="radiogroup" aria-labelledby="l-s">
@@ -66,12 +85,12 @@
 						<label><input type="radio" name="gif-scale" value="0.5"><span>50%</span></label>
 					</div>
 				</div>
-
 			</fieldset>
 		</section>
 
 		<section class="card">
 			<h2 data-i18n="notes_title">Notes</h2>
+
 			<ul class="facts">
 				<li data-i18n="note_formats">Videos are saved as MP4 and animated GIFs as GIF. If GIF conversion fails, the MP4 is saved instead.</li>
 				<li data-i18n="note_popup">If a post has no save button, enter its URL using the extension button in Safari.</li>
@@ -84,6 +103,7 @@
 			<button class="link open-licenses" type="button" data-i18n="open_licenses">Licenses and Copyright Notices</button>
 		</footer>
 	</main>
+
 	<script src="../Script.js"></script>
 </body>
 

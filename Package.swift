@@ -15,15 +15,33 @@ let package = Package(
         .target(name: "XMediaAssistPreferences", path: "Shared"),
 
         // App-only preferences (Dock, login item).
-        .target(name: "XMediaAssistAppSupport", dependencies: ["XMediaAssistPreferences"], path: "AppSupport"),
-        .testTarget(name: "XMediaAssistAppSupportTests", dependencies: ["XMediaAssistAppSupport"],
-                    path: "Tests/AppSupport"),
+        .target(
+            name: "XMediaAssistAppSupport",
+            dependencies: ["XMediaAssistPreferences"],
+            path: "AppSupport"
+        ),
+
+        .testTarget(
+            name: "XMediaAssistAppSupportTests",
+            dependencies: ["XMediaAssistAppSupport"],
+            path: "Tests/AppSupport"
+        ),
 
         // Download, save and GIF conversion. libgifski.a comes from script/build_gifski.sh.
         .systemLibrary(name: "CGifski", path: "Native/CGifski"),
-        .target(name: "XMediaAssistCore", dependencies: ["CGifski", "XMediaAssistPreferences"],
-                path: "Native", exclude: ["CGifski"],
-                linkerSettings: [.unsafeFlags(["-L", root + "/build/gifski-universal"])]),
-        .testTarget(name: "XMediaAssistCoreTests", dependencies: ["XMediaAssistCore"], path: "Tests/Native")
+
+        .target(
+            name: "XMediaAssistCore",
+            dependencies: ["CGifski", "XMediaAssistPreferences"],
+            path: "Native",
+            exclude: ["CGifski"],
+            linkerSettings: [.unsafeFlags(["-L", root + "/build/gifski-universal"])]
+        ),
+
+        .testTarget(
+            name: "XMediaAssistCoreTests",
+            dependencies: ["XMediaAssistCore"],
+            path: "Tests/Native"
+        )
     ]
 )

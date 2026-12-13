@@ -8,12 +8,29 @@
 	font: 11px/1.5 -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
-.xma-item { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; max-width: 100%; }
-.xma-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.xma-item {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.xma-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
 /* X's own styles must not unhide the Finder button. */
-.xma-reveal[hidden] { display: none; }
+.xma-reveal[hidden] {
+	display: none;
+}
+
 /* Keep legacy roots connected so their old observers do not reinsert them. */
-article[data-testid="tweet"] .xma-controls:not([data-post-id]) { display: none; }
+article[data-testid="tweet"] .xma-controls:not([data-post-id]) {
+	display: none;
+}
 
 .xma-save {
 	color: inherit;
@@ -23,16 +40,34 @@ article[data-testid="tweet"] .xma-controls:not([data-post-id]) { display: none; 
 	min-height: 26px;
 	padding: 4px 12px;
 	font: inherit;
+
 	cursor: pointer;
 	transition: all 0.3s ease-out;
 }
+
 .xma-save:hover {
 	color: #fff;
 	background: #1d9bf0;
 	border-color: #1d9bf0;
 	transition: all 0.15s ease-in-out;
 }
-.xma-save:focus-visible { outline: 3px solid #1d9bf0; outline-offset: 3px; }
-.xma-save:disabled { opacity: .6; cursor: progress; }
-.xma-status { white-space: pre-line; overflow-wrap: anywhere; margin-block: 0.5em; }
-.xma-status:empty { display: none; }
+
+.xma-save:focus-visible {
+	outline: 3px solid #1d9bf0;
+	outline-offset: 3px;
+}
+
+.xma-save:disabled {
+	opacity: .6;
+	cursor: progress;
+}
+
+.xma-status {
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+	margin-block: 0.5em;
+}
+
+.xma-status:empty {
+	display: none;
+}
