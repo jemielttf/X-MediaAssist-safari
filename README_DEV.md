@@ -60,7 +60,7 @@ Bundle Identifierを変更した後は、Safariを通常終了して起動し直
 ./script/build_and_run.sh --verify      # ビルド・起動・プロセス確認
 ./script/build_and_run.sh --logs        # 起動してネイティブログを表示
 ./script/test.sh                        # Node + Swiftの隔離テスト
-node script/check_syndication.mjs       # Syndicationの疎通確認（実通信あり）
+./script/check_syndication.sh           # 公式埋め込みとMP4の疎通確認（実通信あり）
 ```
 
 ## メニューバーと起動設定
@@ -117,7 +117,30 @@ SafariのnativeMessagingは同梱されたApp Extensionが受信し、そのプ�
 - 「Finderで表示」は、保存時と同じ形式のファイル名（最大4件）だけを拡張側とネイティブ側の両方で受け付けます。ネイティブ側はダウンロードフォルダ直下の通常ファイル（シンボリックリンクを除く）に限って `NSWorkspace.activateFileViewerSelecting` へ渡します。
 - 進捗はApp Extensionのプロセス内にbasenameごとに保持し、保存完了時に破棄します。画面側は約1秒ごとにbackgroundへ `getProgress` を問い合わせ、backgroundが現在のメディア番号と、ネイティブへの `progress` の結果を返します。進捗の問い合わせが失敗しても、保存や接続確認には影響しません。
 - 公式埋め込み内部のXMLHttpRequestとSyndicationの応答形式は公開仕様として保証されていません。X側の変更で取得できなくなる可能性があります。
-- GitHub Actionsの `Syndication Canary`（`.github/workflows/syndication-canary.yml`）が毎日 `node script/check_syndication.mjs` を実行します。この監視は従来の直接取得を使うため、製品のWebView経路とは結果が異なる場合があります。監視の403だけでは製品の取得失敗を判断できません。既知の公開投稿（動画1件・GIFアニメ1件）を拡張と同じ `core.js` で解析し、選ばれたMP4にHEADリクエストを送ります。メディア本体はダウンロードしません。失敗時は1回だけ再試行し、それでも失敗すればワークフローを失敗させます。手元でも同じコマンドで確認できます。GitHubの仕様により、リポジトリに60日間動きがないと定期実行は停止します。
+
+## Syndication Canary
+
+[監視ワークフロー](.github/workflows/syndication-canary.yml) は `macos-26`（arm64）で毎日06:17 JSTに実行予定です。定期実行はデフォルトブランチが対象です。Actionsの `Run workflow` からブランチを選んで手動実行することもできます。公開リポジトリに60日間動きがないと定期実行は自動停止します。
+
+手元ではApple Silicon Macで `./script/check_syndication.sh` を実行します。macOS 14以降、macOS SDKを使える `xcrun swiftc` とNode.js（`fetch`、`AbortSignal.timeout` 対応）が必要です。アプリの署名、gifskiのビルド、Safariの設定、Xへのログインは不要です。
+
+1. シェルが `script/SyndicationCanary.swift` と製品の `SyndicationResolver.swift`、検証に必要なSwiftソースを一時ディレクトリにコンパイルします。終了時に一時ディレクトリを削除します。
+2. `script/check_syndication.mjs` が公開動画 `719944021058060289` とGIFアニメ `700090209761779713` を順に検証します。CLIは投稿ごとに非永続WKWebViewで公式埋め込みを読み込み、投稿情報をJSONでNode.jsへ渡します。内部の応答JSONやURLは監視ログに出しません。
+3. 製品の `core.extractMedia()` でMP4を選択し、期待する種別を確認します。HEADは転送先も通信前に検査し、許可されたURLへ最大3回までリダイレクトします。HTTP 200かつ `video/mp4` または `application/octet-stream` で成功です。候補数・解像度・ビットレートは取得できた値を診断用に表示します。
+4. 投稿の検証に失敗すると30秒後にその投稿を1回だけ再試行します。投稿情報は20秒、CLIプロセスは30秒、HEADはリダイレクトを含め20秒、ジョブ全体は7分が上限です。1件でも最終的に失敗すれば終了コード1になります。
+
+### 失敗時の確認
+
+Job Summaryの投稿別結果と試行回数を確認し、再試行前の原因はログの `RETRY` 行で確認します。
+
+| 段階 | 確認すること |
+| --- | --- |
+| `build_failed` | Swiftのコンパイル診断とランナーのSDKを確認します。 |
+| `resolvePost` | `resolver_failed`・`resolver_timeout` はCLIの異常終了、出力、実行時間を確認します。`embed_failed`・`post_http`・`post_timeout` では公式埋め込みと投稿の公開状態、通信状況を確認します。 |
+| `extractMedia` | 種別の不一致やMP4候補の欠落が一方の投稿だけで起きているか確認します。 |
+| `HEAD` | MP4配信先でのHTTPステータス、転送先、Content-Typeを確認します。 |
+
+動画本体は取得しません。Safariの操作、Native Messaging、GETでのファイル取得、再生・GIF変換は監視範囲外です。ローカルでの実通信と区別し、通常の `./script/test.sh` では監視ロジックを模擬応答で検証します。
 
 ## GIF変換
 
@@ -163,4 +186,4 @@ git submodule update --init --recursive
 
 - [Apple: Safari Web Extensions](https://developer.apple.com/documentation/safariservices/safari-web-extensions)
 - [Apple: AppとJavaScript間のメッセージ](https://developer.apple.com/documentation/safariservices/messaging-between-the-app-and-javascript-in-a-safari-web-extension)
-- [yt-dlp: Twitter extractor](https://github.com/yt-dlp/yt-dlp/blob/master/yt_dlp/extractor/twitter.py) — Syndicationの公開埋め込みトークンと応答形式の確認に参照。実行時依存にはしていません。
+- [yt-dlp: Twitter extractor](https://github.com/yt-dlp/yt-dlp/blob/master/yt_dlp/extractor/twitter.py) — 旧取得方式の開発時にSyndicationの応答形式の確認に参照。実行時依存にはしていません。
