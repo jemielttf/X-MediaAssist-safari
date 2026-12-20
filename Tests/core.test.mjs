@@ -48,12 +48,19 @@ test("media URL boundary rejects local, credentials, HLS, and lookalike hosts", 
   assert.equal(c.isMP4URL(url + "?tag=12"), true);
 });
 
-test("syndication token matches public embed algorithm", () => {
-  const u = new URL(c.syndicationURL(id));
-
-  assert.equal(u.searchParams.get("id"), id);
-  assert.equal(u.searchParams.get("token"), ((Number(id) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, ""));
-  assert.throws(() => c.syndicationURL("../../etc"));
+test("invalid post IDs never reach the native resolver", async () => {
+  for (const postId of ["../../etc", "01", "0", 123, "9".repeat(21)]) {
+    const calls = [];
+    const result = await c.downloadPost(postId, {
+      sendNative: async message => {
+        calls.push(message.type);
+        return { ok: true, protocolVersion: 4 };
+      }
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.error, c.t("invalid_post_id"));
+    assert.deepEqual(calls, ["ping"]);
+  }
 });
 
 test("selects highest bitrate MP4, ignoring HLS and hostile URLs", () => {

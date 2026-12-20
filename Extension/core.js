@@ -107,16 +107,6 @@
 
   // --- Post metadata -------------------------------------------------------
 
-  // Only the legacy Node canary still contacts this endpoint directly.
-  function syndicationURL(id) {
-    if (!isPostId(id)) throw new Error(t("invalid_post_id"));
-
-    // Public embed token, derived from the ID; no account credentials are used.
-    const token = ((Number(id) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, "");
-
-    return `https://cdn.syndication.twimg.com/tweet-result?id=${id}&lang=ja&token=${token}`;
-  }
-
   // Pixel count from a ".../1280x720/..." variant path; 0 when absent.
   function resolution(url) {
     const m = new URL(url).pathname.match(/\/(\d+)x(\d+)\//);
@@ -445,7 +435,7 @@
   globalThis.XMediaCore = Object.freeze({
     t, NATIVE_APP, GIF_DEFAULTS, REVEAL_TIMEOUT_MS,
     validateGIFOptions, isPostId, parsePostURL, isXPage, isMP4URL, isSavedFilename,
-    syndicationURL, extractMedia,
+    extractMedia,
     withTimeout, pingNative, revealError, requestDownload, downloadPost,
     nativeError, progressMessage, resultMessage, notificationContent
   });
