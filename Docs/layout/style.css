@@ -101,6 +101,13 @@ h1 {
 	line-height: 1.2;
 	font-weight: 700;
 	letter-spacing: -.01em;
+
+	.version {
+		margin-inline-start: 0.3em;
+		font-weight: 400;
+		font-size: max(11px, 0.60em);
+		color: var(--sub);
+	}
 }
 
 .lead {

@@ -59,6 +59,7 @@
 
 	const payload = {
 		language,
+		version: '1.2.3',
 		messages: Object.fromEntries(
 			Object.entries(JSON.parse(strings).strings).map(([key, value]) => [
 				key,
@@ -79,6 +80,7 @@
 				query: async () => [{ url: 'https://x.com/example/status/123' }]
 			},
 			runtime: {
+				getManifest: () => ({ version: ${JSON.stringify(payload.version)} }),
 				sendMessage: async request => {
 					if (request.type === 'getGIFOptions') return { ok: true, gifOptions: ${JSON.stringify(options)} };
 					if (request.type === 'checkConnection') return { ok: true, instance: 'fixture' };

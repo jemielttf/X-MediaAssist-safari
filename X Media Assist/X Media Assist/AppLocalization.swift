@@ -18,6 +18,7 @@ enum AppLocalization {
             .url(forResource: "Localizable", withExtension: "strings", subdirectory: nil, localization: language)
             .flatMap { NSDictionary(contentsOf: $0) as? [String: String] } ?? [:]
 
-        return ["language": language, "messages": table]
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        return ["language": language, "messages": table, "version": version]
     }
 }

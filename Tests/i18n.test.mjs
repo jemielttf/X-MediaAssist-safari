@@ -62,6 +62,23 @@ test("both WebExtension catalogs cover every UI key with matching substitutions"
   assert.equal(manifest.description, "__MSG_extension_description__");
 });
 
+test("app heading uses the injected bundle version and stays empty when missing", async () => {
+  const script = await read("X Media Assist/X Media Assist/Resources/Script.js");
+  for (const version of ["2.5.1", ""]) {
+    const label = { hidden: true, textContent: "" };
+    const control = { addEventListener() {} };
+    const document = {
+      documentElement: {},
+      querySelectorAll: () => [],
+      querySelector: selector => selector === "h1 .version" ? label : control,
+      getElementById: () => control
+    };
+    vm.runInNewContext(script, { document, XMAStrings: { language: "ja", messages: {}, version } });
+    assert.equal(label.hidden, !version);
+    assert.equal(label.textContent, version ? "Ver. 2.5.1" : "");
+  }
+});
+
 test("app catalog covers AppKit and WKWebView keys in both languages", async () => {
   // The WKWebView receives the whole compiled table, so catalog coverage is sufficient.
   const catalog = JSON.parse(await read("X Media Assist/X Media Assist/Resources/Localizable.xcstrings"));

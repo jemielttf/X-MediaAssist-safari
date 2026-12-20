@@ -9,7 +9,7 @@ const sources = await Promise.all(["i18n", "core", "popup"].map(name =>
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-function popup(sendMessage) {
+function popup(sendMessage, version = "1.2.3") {
   const element = value => ({
     value,
     disabled: false,
@@ -22,6 +22,7 @@ function popup(sendMessage) {
     ["post-url", "save", "status", "reveal", "gif-options", "download-form"].map(id => [id, element("")])
   );
   elements.reveal.hidden = true;
+  elements.version = { hidden: true, textContent: "" };
   elements["post-url"].value = "https://x.com/example/status/123";
 
   const groups = Object.fromEntries(Object.entries({
@@ -53,6 +54,7 @@ function popup(sendMessage) {
       documentElement: {},
       getElementById: id => elements[id],
       querySelector(selector) {
+        if (selector === "h1 .version") return elements.version;
         const match = selector.match(/^input\[name="([^"]+)"\](?:\[value="([^"]+)"\]|:checked)$/);
         return groups[match[1]].find(control => match[2] ? control.value === match[2] : control.checked);
       },
@@ -62,7 +64,7 @@ function popup(sendMessage) {
     browser: {
       i18n: createI18n("ja"),
       tabs: { query: async () => [] },
-      runtime: { sendMessage }
+      runtime: { sendMessage, getManifest: () => ({ version }) }
     }
   });
 
@@ -80,6 +82,12 @@ function popup(sendMessage) {
     }
   };
 }
+
+test("popup shows the manifest version before settings load and hides a missing version", () => {
+  const pending = () => new Promise(() => {});
+  assert.deepEqual(popup(pending, "2.5.1").elements.version, { hidden: false, textContent: "Ver. 2.5.1" });
+  assert.deepEqual(popup(pending, "").elements.version, { hidden: true, textContent: "" });
+});
 
 test("popup loads GIF defaults and sends the selected options once", async () => {
   const messages = [];
