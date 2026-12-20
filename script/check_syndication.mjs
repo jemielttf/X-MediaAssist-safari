@@ -1,91 +1,139 @@
-#!/usr/bin/env node
-// Canary for the public Syndication endpoint: fetches known public posts with the
-// extension's own parser and checks that each still yields a reachable MP4.
-// Metadata and a HEAD request only; no media is downloaded. Exits 1 on any failure.
-//
-//   node script/check_syndication.mjs
-
+// Run via ./script/check_syndication.sh. The Swift process owns WebKit, and the
+// extension's parser selects the MP4. Probe only its headers, never the body.
+import { execFileSync } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
 import "../Extension/i18n.js";
 import "../Extension/core.js";
 
-// Public posts also used in Docs/verification.md.
 const POSTS = [
   { postId: "719944021058060289", mediaType: "video" },        // @CaptainAmerica
-  { postId: "700090209761779713", mediaType: "animated_gif" }  // @TwitterJP
+  { postId: "700090209761779713", mediaType: "animated_gif" }  // @XcorpJP
 ];
 
-const RETRY_DELAY = 30_000;
-
-// Without a locale, core.js error texts fall back to their message keys.
 globalThis.browser = { i18n: { getMessage: () => "" } };
 const core = globalThis.XMediaCore;
 
-// Same request options as downloadPost in core.js.
-async function fetchPost(postId) {
-  const response = await fetch(core.syndicationURL(postId), {
-    credentials: "omit",
-    redirect: "error",
-    referrerPolicy: "no-referrer",
-    cache: "no-store",
-    signal: AbortSignal.timeout(20_000)
-  });
-
-  if (!response.ok) throw new Error(`syndication HTTP ${response.status}`);
-
-  return response.json();
+// Keep untrusted responses, URLs and process output out of Actions logs.
+class Failure extends Error {
+  constructor(stage, code, status) {
+    super(`${stage} ${code}${status ? " HTTP " + status : ""}`);
+  }
 }
 
-// The native side accepts these content types (MediaDownload.swift).
-async function checkMP4(url) {
-  const response = await fetch(url, {
-    method: "HEAD",
-    redirect: "follow",
-    signal: AbortSignal.timeout(20_000)
-  });
-  const type = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() ?? "";
+export function resolvePost(binary, postId, execute = execFileSync) {
+  let reply;
+  try {
+    const output = execute(binary, [postId], {
+      encoding: "utf8", stdio: "pipe", timeout: 30_000, killSignal: "SIGKILL"
+    });
+    reply = JSON.parse(output);
+  } catch (error) {
+    throw new Failure("resolvePost", error.code === "ETIMEDOUT" ? "resolver_timeout" : "resolver_failed");
+  }
 
-  if (response.status !== 200) throw new Error(`MP4 HEAD HTTP ${response.status}`);
-  if (!["video/mp4", "application/octet-stream"].includes(type)) throw new Error(`MP4 content-type "${type}"`);
-  if (!core.isMP4URL(response.url)) throw new Error(`MP4 redirected outside video.twimg.com`);
+  if (reply?.ok === true) {
+    if (reply.post?.id_str !== postId || !Array.isArray(reply.post.mediaDetails)) {
+      throw new Failure("resolvePost", "post_response_invalid");
+    }
+    return reply.post;
+  }
+
+  const { errorCode, httpStatus } = reply ?? {};
+  if (errorCode === "post_http" && Number.isInteger(httpStatus) && httpStatus >= 400 && httpStatus <= 599) {
+    throw new Failure("resolvePost", errorCode, httpStatus);
+  }
+  const known = ["embed_failed", "post_timeout", "post_network_failed", "post_unavailable", "post_response_invalid"];
+  throw new Failure("resolvePost", known.includes(errorCode) ? errorCode : "resolver_failed");
 }
 
-async function check({ postId, mediaType }) {
-  const media = core.extractMedia(await fetchPost(postId), postId);
-  const item = media.find(entry => entry.mediaType === mediaType);
+export async function checkMP4(url, request = fetch) {
+  const signal = AbortSignal.timeout(20_000);
+  for (let hops = 0; hops <= 3; hops++) {
+    if (!core.isMP4URL(url)) throw new Failure("HEAD", "mp4_invalid_response");
 
-  if (!item) throw new Error(`no ${mediaType} (found: ${media.map(entry => entry.mediaType).join(", ")})`);
-
-  await checkMP4(item.url);
-  return item;
-}
-
-let failed = 0;
-
-for (const post of POSTS) {
-  let lastError;
-
-  // One retry absorbs a transient network or rate-limit failure.
-  for (const attempt of [1, 2]) {
+    let response;
     try {
-      const item = await check(post);
-      console.log(`ok   ${post.postId} ${item.mediaType} ${new URL(item.url).pathname}`);
+      response = await request(url, { method: "HEAD", redirect: "manual", credentials: "omit", signal });
+    } catch {
+      throw new Failure("HEAD", signal.aborted ? "mp4_timeout" : "mp4_network_failed");
+    }
 
-      lastError = undefined;
-      break;
-    } catch (error) {
-      lastError = error;
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers.get("location");
+      try {
+        if (!location) throw new Error();
+        url = new URL(location, url).href;
+      } catch {
+        throw new Failure("HEAD", "mp4_invalid_response", response.status);
+      }
+      continue;
+    }
 
-      if (attempt === 1) await new Promise(resolve => setTimeout(resolve, RETRY_DELAY));
+    if (response.status !== 200) throw new Failure("HEAD", "mp4_http", response.status);
+    const type = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+    if (!["video/mp4", "application/octet-stream"].includes(type) || !core.isMP4URL(response.url)) {
+      throw new Failure("HEAD", "mp4_invalid_response", response.status);
+    }
+    return type;
+  }
+  throw new Failure("HEAD", "mp4_redirect_limit");
+}
+
+export async function checkPost({ postId, mediaType }, resolve, request) {
+  const post = resolve(postId);
+  let media;
+  try {
+    media = core.extractMedia(post, postId);
+  } catch (error) {
+    const known = ["no_mp4_variant", "no_video", "unsupported_media", "no_downloadable_media"];
+    throw new Failure("extractMedia", known.includes(error.message) ? error.message : "post_response_invalid");
+  }
+
+  const item = media.find(entry => entry.mediaType === mediaType);
+  if (!item) throw new Failure("extractMedia", "media_type_mismatch");
+
+  const type = await checkMP4(item.url, request);
+  const variants = post.mediaDetails[item.mediaIndex - 1].video_info.variants;
+  const bitrate = variants.find(v => v.url === item.url)?.bitrate;
+  const size = new URL(item.url).pathname.match(/\/(\d{1,5}x\d{1,5})\//)?.[1] ?? "-";
+  return `MP4s=${variants.length} ${size} ${Number.isSafeInteger(bitrate) && bitrate > 0 ? bitrate : "-"} bps HEAD 200 ${type}`;
+}
+
+export async function runCanary(check, wait = delay, log = console.log) {
+  const results = [];
+  for (const post of POSTS) {
+    for (const attempt of [1, 2]) {
+      const label = `${post.postId} ${post.mediaType} attempt=${attempt}`;
+      try {
+        const detail = await check(post);
+        log(`PASS ${label} ${detail}`);
+        results.push({ ...post, attempt, ok: true, detail });
+        break;
+      } catch (error) {
+        const detail = error instanceof Failure ? error.message : "canary_internal_error";
+        if (attempt === 1) {
+          log(`RETRY ${label} ${detail}`);
+          await wait(30_000);
+        } else {
+          log(`FAIL ${label} ${detail}`);
+          results.push({ ...post, attempt, ok: false, detail });
+        }
+      }
     }
   }
-
-  if (lastError) {
-    failed += 1;
-    console.error(`FAIL ${post.postId} ${post.mediaType}: ${lastError.message}`);
-  }
+  return results;
 }
 
-if (failed) {
-  console.error(`${failed}/${POSTS.length} posts failed. X may have changed the Syndication response.`);
-  process.exit(1);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const binary = process.argv[2];
+  if (!binary) {
+    console.error("Run ./script/check_syndication.sh to build the resolver first.");
+    process.exitCode = 1;
+  } else {
+    const results = await runCanary(post => checkPost(post, id => resolvePost(binary, id)));
+    const passed = results.filter(row => row.ok).length;
+    console.log(`Result: ${passed}/${results.length} passed`);
+    if (passed !== results.length) process.exitCode = 1;
+  }
 }
