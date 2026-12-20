@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { checkMP4, checkPost, jobSummary, resolvePost, runCanary } from "../script/check_syndication.mjs";
 
-const post = { postId: "719944021058060289", mediaType: "video" };
+const post = { postId: "1693506675150668145", mediaType: "video" };
 const url = "https://video.twimg.com/1280x720/clip.mp4?private=test";
 const variant = { url, bitrate: 2000, content_type: "video/mp4" };
 const data = {

@@ -8,8 +8,8 @@ import "../Extension/i18n.js";
 import "../Extension/core.js";
 
 const POSTS = [
-  { postId: "719944021058060289", mediaType: "video" },        // @CaptainAmerica
-  { postId: "700090209761779713", mediaType: "animated_gif" }  // @XcorpJP
+  { postId: "1693506675150668145", mediaType: "video" },        // @jemielttf
+  { postId: "1535685258296692736", mediaType: "animated_gif" }  // @jemielttf
 ];
 
 globalThis.browser = { i18n: { getMessage: () => "" } };

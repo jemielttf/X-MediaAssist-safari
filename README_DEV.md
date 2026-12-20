@@ -125,7 +125,7 @@ SafariのnativeMessagingは同梱されたApp Extensionが受信し、そのプ�
 手元ではApple Silicon Macで `./script/check_syndication.sh` を実行します。macOS 14以降、macOS SDKを使える `xcrun swiftc` とNode.js（`fetch`、`AbortSignal.timeout` 対応）が必要です。アプリの署名、gifskiのビルド、Safariの設定、Xへのログインは不要です。
 
 1. シェルが `script/SyndicationCanary.swift` と製品の `SyndicationResolver.swift`、検証に必要なSwiftソースを一時ディレクトリにコンパイルします。終了時に一時ディレクトリを削除します。
-2. `script/check_syndication.mjs` が公開動画 `719944021058060289` とGIFアニメ `700090209761779713` を順に検証します。CLIは投稿ごとに非永続WKWebViewで公式埋め込みを読み込み、投稿情報をJSONでNode.jsへ渡します。内部の応答JSONやURLは監視ログに出しません。
+2. `script/check_syndication.mjs` が[公開動画](https://x.com/jemielttf/status/1693506675150668145)と[GIFアニメ](https://x.com/jemielttf/status/1535685258296692736) を順に検証します。CLIは投稿ごとに非永続WKWebViewで公式埋め込みを読み込み、投稿情報をJSONでNode.jsへ渡します。内部の応答JSONやURLは監視ログに出しません。
 3. 製品の `core.extractMedia()` でMP4を選択し、期待する種別を確認します。HEADは転送先も通信前に検査し、許可されたURLへ最大3回までリダイレクトします。HTTP 200かつ `video/mp4` または `application/octet-stream` で成功です。候補数・解像度・ビットレートは取得できた値を診断用に表示します。
 4. 投稿の検証に失敗すると30秒後にその投稿を1回だけ再試行します。投稿情報は20秒、CLIプロセスは30秒、HEADはリダイレクトを含め20秒、ジョブ全体は7分が上限です。1件でも最終的に失敗すれば終了コード1になります。
 
