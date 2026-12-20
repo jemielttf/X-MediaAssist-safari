@@ -10,6 +10,9 @@ if ! xcrun swiftc -parse-as-library -target arm64-apple-macos14.0 \
     Shared/GIFConversionOptions.swift Native/MediaDownload.swift Native/SyndicationResolver.swift \
     script/SyndicationCanary.swift -o "$work/resolve"; then
     echo 'FAIL build_failed: Swift resolver compilation failed' >&2
+    if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+        echo '### Syndication Canary — build_failed (Swift resolver)' >> "$GITHUB_STEP_SUMMARY"
+    fi
     exit 1
 fi
 

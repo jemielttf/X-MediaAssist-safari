@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkMP4, checkPost, resolvePost, runCanary } from "../script/check_syndication.mjs";
+import { checkMP4, checkPost, jobSummary, resolvePost, runCanary } from "../script/check_syndication.mjs";
 
 const post = { postId: "719944021058060289", mediaType: "video" };
 const url = "https://video.twimg.com/1280x720/clip.mp4?private=test";
@@ -92,5 +92,8 @@ test("each post gets one retry and a failure does not prevent checking the next 
   }, ms => waits.push(ms), line => logs.push(line));
   assert.deepEqual(waits, [30000, 30000]);
   assert.deepEqual(results.map(r => [r.mediaType, r.ok, r.attempt]), [["video", false, 2], ["animated_gif", true, 2]]);
-  assert.doesNotMatch(logs.join(" "), /private/);
+  const summary = jobSummary(results);
+  assert.match(summary, /video \| FAIL \| 2/);
+  assert.match(summary, /animated_gif \| PASS \| 2/);
+  assert.doesNotMatch(logs.join(" ") + summary, /private/);
 });

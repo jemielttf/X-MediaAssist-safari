@@ -1,5 +1,6 @@
 // Run via ./script/check_syndication.sh. The Swift process owns WebKit, and the
 // extension's parser selects the MP4. Probe only its headers, never the body.
+import { appendFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
@@ -96,8 +97,9 @@ export async function checkPost({ postId, mediaType }, resolve, request) {
   const type = await checkMP4(item.url, request);
   const variants = post.mediaDetails[item.mediaIndex - 1].video_info.variants;
   const bitrate = variants.find(v => v.url === item.url)?.bitrate;
-  const size = new URL(item.url).pathname.match(/\/(\d{1,5}x\d{1,5})\//)?.[1] ?? "-";
-  return `MP4s=${variants.length} ${size} ${Number.isSafeInteger(bitrate) && bitrate > 0 ? bitrate : "-"} bps HEAD 200 ${type}`;
+  const size = new URL(item.url).pathname.match(/\/(\d{1,5}x\d{1,5})\//)?.[1];
+  const rate = Number.isSafeInteger(bitrate) && bitrate > 0 ? `${bitrate} bps` : null;
+  return [`MP4s=${variants.length}`, size, rate, `HEAD 200 ${type}`].filter(Boolean).join(" ");
 }
 
 export async function runCanary(check, wait = delay, log = console.log) {
@@ -125,6 +127,18 @@ export async function runCanary(check, wait = delay, log = console.log) {
   return results;
 }
 
+export function jobSummary(results) {
+  return [
+    "### Syndication Canary",
+    "",
+    "| Post ID | Media | Result | Attempts | Details |",
+    "| --- | --- | --- | --- | --- |",
+    ...results.map(row =>
+      `| ${row.postId} | ${row.mediaType} | ${row.ok ? "PASS" : "FAIL"} | ${row.attempt} | ${row.detail} |`),
+    ""
+  ].join("\n");
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const binary = process.argv[2];
   if (!binary) {
@@ -132,6 +146,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exitCode = 1;
   } else {
     const results = await runCanary(post => checkPost(post, id => resolvePost(binary, id)));
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, jobSummary(results));
     const passed = results.filter(row => row.ok).length;
     console.log(`Result: ${passed}/${results.length} passed`);
     if (passed !== results.length) process.exitCode = 1;

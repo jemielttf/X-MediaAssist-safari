@@ -1,6 +1,6 @@
 name: Syndication Canary
 
-# X の公開 Syndication 応答が変わっていないかを毎日確認する。
+# 製品の WebKit 経路で公開動画と GIF の MP4 に到達できるかを毎日確認する。
 # 失敗すると GitHub から通知が届く。60日間リポジトリに動きがないと定期実行は自動で停止する。
 on:
   schedule:
@@ -12,15 +12,21 @@ permissions:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    runs-on: macos-26
+    timeout-minutes: 7
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      # ランナーにプリインストールされている Node を使う（fetch と AbortSignal.timeout が必要）
-      - name: Check Syndication responses
+      - name: Report runtime versions
         run: |
+          sw_vers
+          uname -m
+          xcrun swiftc --version
           node --version
-          node script/check_syndication.mjs
+
+      - name: Check embedded posts and MP4 headers
+        run: ./script/check_syndication.sh
