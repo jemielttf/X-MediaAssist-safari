@@ -42,7 +42,9 @@ After installing with either method:
 
 1. Open **X Media Assist.app**.
 2. Click **Open Safari Extension Settings** and enable **X Media Assist**.
-3. Allow access to `x.com` and `cdn.syndication.twimg.com` in the Safari profile you use.
+3. Allow access to `x.com` in the Safari profile you use.
+
+When you save a post, X Media Assist uses X’s public embed to find the media. It does not use your Safari login or cookies.
 
 The interface supports Japanese and English. The extension follows Safari’s language; the companion app follows its macOS app language. English is the fallback when no supported language matches. There is no language selector in the app.
 
@@ -83,7 +85,7 @@ Click **Show in Finder** on the notification (it appears when you hold the point
 
 | Content | Support |
 | --- | --- |
-| Videos and animated GIFs in public posts | Supported |
+| Videos and animated GIFs in public posts | Supported when X’s official embed provides an MP4 |
 | Private, deleted, or restricted posts | Not supported |
 | Still images and live streams | Not supported |
 
@@ -139,6 +141,12 @@ The menu also offers:
 - **Launch at Login:** Keep the app in a permanent location, such as Applications, before enabling this.
 
 ## Troubleshooting
+
+**If post information is unavailable**<br>
+The download has not started. HTTP 403 at this stage means X denied access to post information. If this happens across several public posts, X may have changed or restricted its embeds.
+
+**If the video file fails to download**<br>
+The extension retrieved the post information but could not download the video. For posts with multiple videos, check Downloads for saved files before trying again.
 
 **“Could not confirm the save result”:** Check Downloads before trying again. The file may already have been saved.
 

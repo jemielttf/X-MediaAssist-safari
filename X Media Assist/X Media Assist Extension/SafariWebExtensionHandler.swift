@@ -6,6 +6,7 @@ import UserNotifications
 /// Receives `browser.runtime.sendNativeMessage` calls from background.js.
 ///
 /// - "ping": reports the protocol version and the base GIF settings.
+/// - "resolvePost": returns public media metadata for one post ID without saving files.
 /// - "download": saves one media item to ~/Downloads and replies when it is published.
 /// - "progress": reports the bytes received and GIF frames encoded for a save in progress.
 /// - "reveal": selects previously saved files in Finder.
@@ -104,9 +105,18 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
                 // Must match NATIVE_PROTOCOL in Extension/core.js.
                 respond([
                     "ok": true,
-                    "protocolVersion": 3,
+                    "protocolVersion": 4,
                     "gifOptions": try GIFPreferences.appGroup().options.message
                 ])
+                return
+            }
+
+            if message["type"] as? String == "resolvePost" {
+                guard let postID = message["postId"] as? String else { throw MediaDownloadError.invalidRequest }
+
+                DispatchQueue.main.async {
+                    SyndicationResolver.resolve(postID, completion: respond)
+                }
                 return
             }
 

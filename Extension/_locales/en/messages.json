@@ -131,8 +131,17 @@
   "native_unavailable": {
     "message": "Could not connect to the saving service. Quit and reopen Safari, and make sure X Media Assist is enabled."
   },
+  "embed_failed": {
+    "message": "Could not load the X embed. Check your connection and try again."
+  },
+  "post_timeout": {
+    "message": "Retrieving post information timed out. Try again later."
+  },
+  "post_forbidden": {
+    "message": "X denied access to post information (HTTP 403). Access may be restricted or X may have changed its service."
+  },
   "post_network_failed": {
-    "message": "Could not connect to the post service. Check your connection and the extension’s website permissions in Safari."
+    "message": "The connection failed while retrieving post information. Check your connection and try again."
   },
   "rate_limited": {
     "message": "X’s request limit has been reached. Wait a while, then try again."
@@ -141,7 +150,7 @@
     "message": "Could not retrieve the post (HTTP $1)."
   },
   "post_response_invalid": {
-    "message": "Could not read the response from X."
+    "message": "Could not parse the post information from X."
   },
   "native_disconnected": {
     "message": "The saving service disconnected. Check Downloads for saved files before trying again."
@@ -198,7 +207,7 @@
     "message": "The saved file can’t be found. It may have been moved or deleted."
   },
   "native_http": {
-    "message": "Could not download the video (HTTP $1)."
+    "message": "Could not download the video file (HTTP $1)."
   },
   "native_network": {
     "message": "Could not download the video. Check your connection and try again."

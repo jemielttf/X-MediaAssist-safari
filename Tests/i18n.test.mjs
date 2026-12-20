@@ -22,20 +22,21 @@ function context(language) {
 
 const postId = "123";
 
-const fetchImpl = async () => ({
-  ok: true,
-  json: async () => ({
-    id_str: postId,
-    mediaDetails: [1, 2].map(() => ({
-      type: "animated_gif",
-      video_info: {
-        variants: [{ content_type: "video/mp4", url: "https://video.twimg.com/test.mp4" }]
-      }
-    }))
-  })
-});
+const resolvedPost = {
+  id_str: postId,
+  mediaDetails: [1, 2].map(() => ({
+    type: "animated_gif",
+    video_info: {
+      variants: [{ content_type: "video/mp4", url: "https://video.twimg.com/test.mp4" }]
+    }
+  }))
+};
 
-const native = reply => async message => message.type === "ping" ? { ok: true, protocolVersion: 3 } : reply;
+const native = reply => async message => {
+  if (message.type === "ping") return { ok: true, protocolVersion: 4 };
+  if (message.type === "resolvePost") return { ok: true, post: resolvedPost };
+  return reply;
+};
 
 test("both WebExtension catalogs cover every UI key with matching substitutions", async () => {
   assert.deepEqual(Object.keys(messages.ja).sort(), Object.keys(messages.en).sort());
@@ -59,6 +60,23 @@ test("both WebExtension catalogs cover every UI key with matching substitutions"
   const manifest = JSON.parse(await read("Extension/manifest.json.in"));
   assert.equal(manifest.default_locale, "en");
   assert.equal(manifest.description, "__MSG_extension_description__");
+});
+
+test("app heading uses the injected bundle version and stays empty when missing", async () => {
+  const script = await read("X Media Assist/X Media Assist/Resources/Script.js");
+  for (const version of ["2.5.1", ""]) {
+    const label = { hidden: true, textContent: "" };
+    const control = { addEventListener() {} };
+    const document = {
+      documentElement: {},
+      querySelectorAll: () => [],
+      querySelector: selector => selector === "h1 .version" ? label : control,
+      getElementById: () => control
+    };
+    vm.runInNewContext(script, { document, XMAStrings: { language: "ja", messages: {}, version } });
+    assert.equal(label.hidden, !version);
+    assert.equal(label.textContent, version ? "Ver. 2.5.1" : "");
+  }
 });
 
 test("app catalog covers AppKit and WKWebView keys in both languages", async () => {
@@ -106,6 +124,44 @@ test("localization applies text safely and marks the document language", () => {
   }
 });
 
+test("post failures are localized before saving and distinct from video HTTP failures", async () => {
+  for (const language of ["ja", "en"]) {
+    const c = context(language).XMediaCore;
+    for (const [resolve, expected] of [
+      [() => ({ errorCode: "embed_failed" }), c.t("embed_failed")],
+      [() => ({ errorCode: "post_network_failed" }), c.t("post_network_failed")],
+      [() => ({ errorCode: "post_unavailable" }), c.t("post_unavailable")],
+      [() => ({ errorCode: "post_timeout" }), c.t("post_timeout")],
+      [() => new Promise(() => {}), c.t("post_timeout")],
+      [() => ({ errorCode: "post_response_invalid" }), c.t("post_response_invalid")],
+      [() => ({ ok: true, post: {} }), c.t("post_response_invalid")],
+      [() => ({ errorCode: "post_http", httpStatus: 403 }), c.t("post_forbidden")],
+      [() => ({ errorCode: "post_http", httpStatus: 429 }), c.t("rate_limited")],
+      [() => ({ errorCode: "post_http", httpStatus: 503 }), c.t("post_http_failed", [503])],
+      [() => ({ errorCode: "post_http", httpStatus: "<script>" }), c.t("post_response_invalid")],
+      [() => { throw Error("lost"); }, c.t("native_unavailable")]
+    ]) {
+      const calls = [];
+      const result = await c.downloadPost(postId, {
+        resolveTimeout: 10,
+        sendNative: request => {
+          calls.push(request.type);
+          if (request.type === "ping") return { ok: true, protocolVersion: 4 };
+          return resolve();
+        }
+      });
+
+      assert.deepEqual(calls, ["ping", "resolvePost"]);
+      assert.equal(result.ok, false);
+      assert.equal(c.resultMessage(result), expected);
+      assert.equal(c.notificationContent(result).body, expected);
+    }
+
+    assert.match(c.t("post_forbidden"), /403/);
+    assert.notEqual(c.t("post_forbidden"), c.t("native_http", [403]));
+  }
+});
+
 test("native failures use codes in both languages, with validated HTTP arguments and legacy fallback", async () => {
   for (const language of ["ja", "en"]) {
     const c = context(language).XMediaCore;
@@ -116,14 +172,12 @@ test("native failures use codes in both languages, with validated HTTP arguments
       write_failed: "native_write_failed", network: "native_network"
     })) {
       const result = await c.downloadPost(postId, {
-        fetchImpl,
         sendNative: native({ ok: false, errorCode: code, error: "legacy" })
       });
       assert.equal(result.error, messages[language][key].message);
     }
 
     const result = await c.downloadPost(postId, {
-      fetchImpl,
       sendNative: native({ ok: false, errorCode: "http", httpStatus: 403 })
     });
     assert.equal(result.error, c.t("native_http", [403]));
@@ -135,7 +189,6 @@ test("native failures use codes in both languages, with validated HTTP arguments
       { errorCode: "http", httpStatus: "<script>" }
     ]) {
       const result = await c.downloadPost(postId, {
-        fetchImpl,
         sendNative: native({ ...reply, ok: false, error: "legacy" })
       });
       assert.equal(result.error, "legacy");
@@ -149,7 +202,7 @@ test("translated GIF warnings preserve saved filenames and continue to remaining
 
     for (const code of ["gif_unsupported", "gif_limit", "gif_encoding", "gif_timeout", "gif_busy", "gif_failed", "future_code"]) {
       const reply = { ok: true, filename: "original-name.mp4", warning: "legacy warning", warningCode: code };
-      const result = await c.downloadPost(postId, { fetchImpl, sendNative: native(reply) });
+      const result = await c.downloadPost(postId, { sendNative: native(reply) });
 
       assert.equal(result.ok, false);
       assert.equal(result.saved.length, 2);

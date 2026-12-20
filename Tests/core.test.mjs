@@ -16,8 +16,12 @@ const variant = (bitrate, address = url) => ({ content_type: "video/mp4", bitrat
 const media = (type = "video", variants = [variant(1000)]) => ({ type, video_info: { variants } });
 const post = (items = [media()]) => ({ id_str: id, user: { screen_name: "example" }, mediaDetails: items });
 
-const connected = download => request => request.type === "ping" ? Promise.resolve({ ok: true, protocolVersion: 3 }) : download(request);
-const fetchPost = data => async () => ({ ok: true, status: 200, json: async () => data });
+const connected = (data, download) => async request => {
+  if (request.type === "ping") return { ok: true, protocolVersion: 4 };
+  if (request.type === "resolvePost") return { ok: true, post: data };
+  assert.equal(request.type, "download");
+  return download(request);
+};
 
 test("post IDs remain strings, including values beyond JS safe integers", () => {
   for (const host of ["x.com", "twitter.com", "www.x.com"]) {
@@ -44,12 +48,19 @@ test("media URL boundary rejects local, credentials, HLS, and lookalike hosts", 
   assert.equal(c.isMP4URL(url + "?tag=12"), true);
 });
 
-test("syndication token matches public embed algorithm", () => {
-  const u = new URL(c.syndicationURL(id));
-
-  assert.equal(u.searchParams.get("id"), id);
-  assert.equal(u.searchParams.get("token"), ((Number(id) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, ""));
-  assert.throws(() => c.syndicationURL("../../etc"));
+test("invalid post IDs never reach the native resolver", async () => {
+  for (const postId of ["../../etc", "01", "0", 123, "9".repeat(21)]) {
+    const calls = [];
+    const result = await c.downloadPost(postId, {
+      sendNative: async message => {
+        calls.push(message.type);
+        return { ok: true, protocolVersion: 4 };
+      }
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.error, c.t("invalid_post_id"));
+    assert.deepEqual(calls, ["ping"]);
+  }
 });
 
 test("selects highest bitrate MP4, ignoring HLS and hostile URLs", () => {
@@ -92,33 +103,30 @@ test("author is sanitized without accepting paths", () => {
   assert.equal(c.extractMedia({ ...post(), user: { screen_name: "../escape" } }, id)[0].author, "x");
 });
 
-test("download succeeds sequentially with credential-free fetch", async () => {
+test("resolves only the post ID before downloading the selected media in order", async () => {
   const calls = [];
-
+  const data = post([media(), media("animated_gif")]);
   const result = await c.downloadPost(id, {
-    fetchImpl: async (_url, options) => {
-      assert.equal(options.credentials, "omit");
-      assert.equal(options.redirect, "error");
-
-      return { ok: true, json: async () => post([media(), media("animated_gif")]) };
-    },
-    sendNative: connected(async request => {
+    sendNative: async request => {
       calls.push(request);
+      if (request.type === "ping") return { ok: true, protocolVersion: 4 };
+      if (request.type === "resolvePost") return { ok: true, post: data };
       return { ok: true, filename: `file-${request.mediaIndex}.mp4` };
-    })
+    }
   });
 
   assert.equal(result.ok, true);
   assert.deepEqual(result.saved, ["file-1.mp4", "file-2.mp4"]);
-  assert.equal(calls[1].mediaType, "animated_gif");
+  assert.deepEqual(calls.map(item => item.type), ["ping", "resolvePost", "download", "download"]);
+  assert.deepEqual(calls[1], { type: "resolvePost", postId: id });
+  assert.equal(calls[3].mediaType, "animated_gif");
 });
 
 test("partial failure reports saved files and stops remaining downloads", async () => {
   let count = 0;
 
   const result = await c.downloadPost(id, {
-    fetchImpl: fetchPost(post([media(), media(), media()])),
-    sendNative: connected(async () =>
+    sendNative: connected(post([media(), media(), media()]), async () =>
       ++count === 1
         ? { ok: true, filename: "saved.mp4" }
         : { ok: false, error: "disk full" }
@@ -131,25 +139,37 @@ test("partial failure reports saved files and stops remaining downloads", async 
   assert.match(c.resultMessage(result), /saved.mp4/);
 });
 
-test("network, rate limit, invalid JSON and native disconnect are visible failures", async () => {
-  for (const fetchImpl of [
+test("failed, missing or mismatched resolutions never start a download or retry", async () => {
+  for (const resolve of [
     async () => { throw Error("offline"); },
-    async () => ({ ok: false, status: 429 }),
-    async () => ({ ok: false, status: 403 }),
-    async () => ({ ok: true, json: async () => { throw Error("bad json"); } })
+    async () => ({ ok: false, errorCode: "post_http", httpStatus: 429 }),
+    async () => ({ ok: false, errorCode: "post_http", httpStatus: 403 }),
+    async () => ({ ok: false, errorCode: "post_response_invalid" }),
+    async () => ({ ok: true, post: { ...post(), id_str: "123" } }),
+    async () => ({ ok: true, post: post([media("video", [variant(500, "https://evil.test/video.mp4")])]) }),
+    async () => undefined,
+    () => new Promise(() => {})
   ]) {
+    const calls = [];
     const result = await c.downloadPost(id, {
-      fetchImpl,
-      sendNative: connected(() => assert.fail("must not download"))
+      resolveTimeout: 5,
+      sendNative: async request => {
+        calls.push(request.type);
+        if (request.type === "ping") return { ok: true, protocolVersion: 4 };
+        return resolve();
+      }
     });
 
     assert.equal(result.ok, false);
     assert.ok(result.error);
+    assert.deepEqual(result.saved, []);
+    assert.deepEqual(calls, ["ping", "resolvePost"]);
   }
+});
 
+test("native disconnect after resolution is a visible failure", async () => {
   const result = await c.downloadPost(id, {
-    fetchImpl: fetchPost(post()),
-    sendNative: connected(async () => { throw Error("disconnected"); })
+    sendNative: connected(post(), async () => { throw Error("disconnected"); })
   });
 
   assert.equal(result.ok, false);
@@ -168,12 +188,18 @@ test("native connection failure or stale protocol stops before fetching or savin
     async () => undefined,
     async () => ({ ok: true }),
     async () => ({ ok: true, protocolVersion: 1 }),
-    async () => ({ ok: true, protocolVersion: 2 })
+    async () => ({ ok: true, protocolVersion: 2 }),
+    async () => ({ ok: true, protocolVersion: 3 })
   ]) {
+    const calls = [];
     const result = await c.downloadPost(id, {
-      sendNative, connectionTimeout: 5,
-      fetchImpl: () => assert.fail("must not fetch before connection succeeds")
+      connectionTimeout: 5,
+      sendNative: message => {
+        calls.push(message.type);
+        return sendNative(message);
+      }
     });
+    assert.deepEqual(calls, ["ping"]);
 
     assert.equal(result.ok, false);
     assert.deepEqual(result.saved, []);
@@ -185,9 +211,8 @@ test("lost native download response times out, preserves partial success, and ne
   let count = 0;
 
   const result = await c.downloadPost(id, {
-    fetchImpl: fetchPost(post([media(), media(), media()])),
     downloadTimeout: 5,
-    sendNative: connected(() =>
+    sendNative: connected(post([media(), media(), media()]), () =>
       ++count === 1
         ? Promise.resolve({ ok: true, filename: "saved.mp4" })
         : new Promise(() => {})
@@ -289,8 +314,7 @@ test("GIF fallback warnings retain MP4 names and allow remaining media", async (
   let count = 0;
 
   const result = await c.downloadPost(id, {
-    fetchImpl: fetchPost(post([media("animated_gif"), media()])),
-    sendNative: connected(async request => {
+    sendNative: connected(post([media("animated_gif"), media()]), async request => {
       assert.equal(request.format, "auto");
 
       return ++count === 1
@@ -307,8 +331,8 @@ test("GIF fallback warnings retain MP4 names and allow remaining media", async (
 
 test("MP4 override is passed explicitly without altering GIF classification", async () => {
   const result = await c.downloadPost(id, {
-    format: "mp4", fetchImpl: fetchPost(post([media("animated_gif")])),
-    sendNative: connected(async request => {
+    format: "mp4",
+    sendNative: connected(post([media("animated_gif")]), async request => {
       assert.equal(request.format, "mp4");
       assert.equal(request.mediaType, "animated_gif");
       return { ok: true, filename: "source.mp4" };
@@ -330,17 +354,18 @@ test("GIF defaults, base preferences and download overrides reach native without
     const sent = [];
 
     const result = await c.downloadPost(id, {
-      gifOptions: supplied, fetchImpl: fetchPost(post([media("animated_gif")])),
+      gifOptions: supplied,
       sendNative: async request => {
         sent.push(request);
-        if (request.type === "ping") return { ok: true, protocolVersion: 3, gifOptions: stored };
+        if (request.type === "ping") return { ok: true, protocolVersion: 4, gifOptions: stored };
+        if (request.type === "resolvePost") return { ok: true, post: post([media("animated_gif")]) };
         assert.deepEqual(request.gifOptions, expected);
         return { ok: true, filename: "saved.gif" };
       }
     });
 
     assert.equal(result.ok, true);
-    assert.deepEqual(sent.map(request => request.type), ["ping", "download"]);
+    assert.deepEqual(sent.map(request => request.type), ["ping", "resolvePost", "download"]);
   }
 
   assert.deepEqual(base, { quality: 85, maximumFrameRate: 25, scale: 0.75 });
@@ -409,8 +434,11 @@ test("GIF validation rejects unsupported types and values before a download", as
     assert.throws(() => c.validateGIFOptions(raw));
 
     const result = await c.downloadPost(id, {
-      gifOptions: raw, sendNative: connected(() => assert.fail("must not download")),
-      fetchImpl: () => assert.fail("must not fetch")
+      gifOptions: raw,
+      sendNative: async request => {
+        assert.equal(request.type, "ping");
+        return { ok: true, protocolVersion: 4 };
+      }
     });
 
     assert.equal(result.ok, false);
@@ -437,7 +465,7 @@ test("background exposes GIF defaults only to popup and forwards download overri
         getURL: path => `safari-web-extension://id/${path}`,
         sendNativeMessage: async (_, message) => {
           nativeCalls.push(message.type);
-          return { ok: true, protocolVersion: 3, gifOptions: base };
+          return { ok: true, protocolVersion: 4, gifOptions: base };
         },
         onMessage: { addListener: fn => { listener = fn; } }
       }
@@ -529,8 +557,9 @@ test("download reports each item's position and native progress key", async () =
   const items = [];
 
   const result = await c.downloadPost(id, {
-    fetchImpl: fetchPost(post([{ type: "photo" }, media("animated_gif"), media()])),
-    sendNative: connected(async request => ({ ok: true, filename: `example-${id}-${request.mediaIndex}.mp4` })),
+    sendNative: connected(post([{ type: "photo" }, media("animated_gif"), media()]), async request => ({
+      ok: true, filename: `example-${id}-${request.mediaIndex}.mp4`
+    })),
     onItem: item => items.push(item)
   });
 
@@ -590,6 +619,31 @@ function background(sendNativeMessage, downloadPost = c.downloadPost) {
     return listener;
   });
 }
+
+test("only a validated save can trigger native post resolution from a page or popup", async () => {
+  const calls = [];
+  const listener = await background(async (_, message) => {
+    calls.push(plain(message));
+    if (message.type === "ping") return { ok: true, protocolVersion: 4 };
+    if (message.type === "resolvePost") return { ok: true, post: post() };
+    return { ok: true, filename: "example-1-1.mp4" };
+  });
+
+  for (const sender of [
+    { id: "self", url: "https://x.com/home", tab: {} },
+    { id: "self", url: "safari-web-extension://id/popup.html" }
+  ]) {
+    assert.equal((await listener({ type: "resolvePost", postId: id }, sender)).ok, false);
+    assert.equal((await listener({ type: "downloadPost", postId: "../1" }, sender)).ok, false);
+    assert.deepEqual(calls, []);
+    const result = await listener({ type: "downloadPost", postId: id, url: "https://evil.test/" }, sender);
+    assert.equal(result.ok, true);
+    assert.deepEqual(calls.map(call => call.type), ["ping", "resolvePost", "download", "notify"]);
+    assert.deepEqual(calls[1], { type: "resolvePost", postId: id });
+    assert.equal(calls[2].url, url);
+    calls.length = 0;
+  }
+});
 
 test("background progress combines the current item with native transfer state", async () => {
   let item, finish;

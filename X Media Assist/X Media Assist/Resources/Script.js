@@ -3,6 +3,12 @@ const localized = globalThis.XMAStrings;
 const t = key => localized?.messages[key] || key;
 
 if (localized) {
+    const version = document.querySelector("h1 .version");
+    if (version && localized.version) {
+        version.textContent = `Ver. ${localized.version}`;
+        version.hidden = false;
+    }
+
     document.documentElement.lang = localized.language;
     document.querySelectorAll("[data-i18n]").forEach(element => {
         element.textContent = t(element.dataset.i18n);

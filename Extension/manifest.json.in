@@ -5,7 +5,6 @@
 	"default_locale": "en",
 	"description": "__MSG_extension_description__",
 	"permissions": ["nativeMessaging", "activeTab"],
-	"host_permissions": ["https://cdn.syndication.twimg.com/*"],
 	"background": { "scripts": ["i18n.js", "core.js", "background.js"] },
 	"content_scripts": [
 		{

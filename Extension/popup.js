@@ -3,6 +3,13 @@
 const t = globalThis.XMediaI18n.text;
 globalThis.XMediaI18n.localize(document);
 
+const version = document.querySelector("h1 .version");
+const appVersion = browser.runtime.getManifest().version;
+if (version && appVersion) {
+  version.textContent = `Ver. ${appVersion}`;
+  version.hidden = false;
+}
+
 const input = document.getElementById("post-url");
 const button = document.getElementById("save");
 const status = document.getElementById("status");
