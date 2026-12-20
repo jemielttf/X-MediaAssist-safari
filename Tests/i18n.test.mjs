@@ -107,6 +107,44 @@ test("localization applies text safely and marks the document language", () => {
   }
 });
 
+test("post failures are localized before saving and distinct from video HTTP failures", async () => {
+  for (const language of ["ja", "en"]) {
+    const c = context(language).XMediaCore;
+    for (const [resolve, expected] of [
+      [() => ({ errorCode: "embed_failed" }), c.t("embed_failed")],
+      [() => ({ errorCode: "post_network_failed" }), c.t("post_network_failed")],
+      [() => ({ errorCode: "post_unavailable" }), c.t("post_unavailable")],
+      [() => ({ errorCode: "post_timeout" }), c.t("post_timeout")],
+      [() => new Promise(() => {}), c.t("post_timeout")],
+      [() => ({ errorCode: "post_response_invalid" }), c.t("post_response_invalid")],
+      [() => ({ ok: true, post: {} }), c.t("post_response_invalid")],
+      [() => ({ errorCode: "post_http", httpStatus: 403 }), c.t("post_forbidden")],
+      [() => ({ errorCode: "post_http", httpStatus: 429 }), c.t("rate_limited")],
+      [() => ({ errorCode: "post_http", httpStatus: 503 }), c.t("post_http_failed", [503])],
+      [() => ({ errorCode: "post_http", httpStatus: "<script>" }), c.t("post_response_invalid")],
+      [() => { throw Error("lost"); }, c.t("native_unavailable")]
+    ]) {
+      const calls = [];
+      const result = await c.downloadPost(postId, {
+        resolveTimeout: 10,
+        sendNative: request => {
+          calls.push(request.type);
+          if (request.type === "ping") return { ok: true, protocolVersion: 4 };
+          return resolve();
+        }
+      });
+
+      assert.deepEqual(calls, ["ping", "resolvePost"]);
+      assert.equal(result.ok, false);
+      assert.equal(c.resultMessage(result), expected);
+      assert.equal(c.notificationContent(result).body, expected);
+    }
+
+    assert.match(c.t("post_forbidden"), /403/);
+    assert.notEqual(c.t("post_forbidden"), c.t("native_http", [403]));
+  }
+});
+
 test("native failures use codes in both languages, with validated HTTP arguments and legacy fallback", async () => {
   for (const language of ["ja", "en"]) {
     const c = context(language).XMediaCore;

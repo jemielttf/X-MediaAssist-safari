@@ -142,6 +142,12 @@ The menu also offers:
 
 ## Troubleshooting
 
+**If post information is unavailable**<br>
+The download has not started. HTTP 403 at this stage means X denied access to post information. If this happens across several public posts, X may have changed or restricted its embeds.
+
+**If the video file fails to download**<br>
+The extension retrieved the post information but could not download the video. For posts with multiple videos, check Downloads for saved files before trying again.
+
 **“Could not confirm the save result”:** Check Downloads before trying again. The file may already have been saved.
 
 **“The extension disconnected” or a similar message:** Check Downloads first. If the file was not saved, reload the page and try again. If the problem continues, quit and reopen Safari, then check that the extension is enabled.

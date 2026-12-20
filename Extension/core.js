@@ -319,23 +319,38 @@
   async function resolvePost(postId, sendNative, timeout) {
     if (!isPostId(postId)) throw new Error(t("invalid_post_id"));
 
-    let reply;
-    try {
-      reply = await withTimeout(() => sendNative({ type: "resolvePost", postId }), timeout, "resolve timeout");
-    } catch {
-      throw new Error(t("post_network_failed"));
+    const reply = await withTimeout(async () => {
+      try {
+        return await sendNative({ type: "resolvePost", postId });
+      } catch {
+        throw new Error(t("native_unavailable"));
+      }
+    }, timeout, t("post_timeout"));
+
+    if (!reply) throw new Error(t("native_unavailable"));
+    if (reply.ok === true) {
+      if (reply.post?.id_str !== postId || !Array.isArray(reply.post.mediaDetails)) {
+        throw new Error(t("post_response_invalid"));
+      }
+      return reply.post;
     }
 
-    if (reply?.ok === true) return reply.post;
-    if (reply?.errorCode === "post_http" && Number.isInteger(reply.httpStatus) &&
-        reply.httpStatus >= 400 && reply.httpStatus <= 599) {
-      if (reply.httpStatus === 429) throw new Error(t("rate_limited"));
-      throw new Error(t("post_http_failed", [reply.httpStatus]));
+    // Metadata and video transfers can both fail with 403. Keep their diagnostics separate.
+    const status = reply.httpStatus;
+    switch (reply.errorCode) {
+      case "busy": throw new Error(t("save_busy"));
+      case "embed_failed": throw new Error(t("embed_failed"));
+      case "post_timeout": throw new Error(t("post_timeout"));
+      case "post_network_failed": throw new Error(t("post_network_failed"));
+      case "post_unavailable": throw new Error(t("post_unavailable"));
+      case "post_http":
+        if (status === 403) throw new Error(t("post_forbidden"));
+        if (status === 429) throw new Error(t("rate_limited"));
+        if (Number.isInteger(status) && status >= 400 && status <= 599) {
+          throw new Error(t("post_http_failed", [status]));
+        }
     }
-    if (reply?.errorCode === "busy") throw new Error(t("save_busy"));
-    if (reply?.errorCode === "post_unavailable") throw new Error(t("post_unavailable"));
-    if (reply?.errorCode === "post_response_invalid") throw new Error(t("post_response_invalid"));
-    throw new Error(t("post_network_failed"));
+    throw new Error(t("post_response_invalid"));
   }
 
   // Never throws: returns { ok, saved, warnings, error? } so partial saves stay visible.
