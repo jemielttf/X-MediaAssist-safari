@@ -23,6 +23,7 @@ test("manifest generation follows the resolved version and preserves the templat
   const output = join(directory, "Extension Resources", "manifest.json");
   const source = await readFile(template, "utf8");
   const expected = JSON.parse(source);
+  assert.equal(expected.host_permissions, undefined, "lookup no longer needs Safari host access to the CDN");
 
   for (const version of ["0.3.7", "0.4.0"]) {
     const result = generate(version, output);

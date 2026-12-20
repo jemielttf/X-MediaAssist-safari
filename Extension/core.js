@@ -7,7 +7,7 @@
   // --- Native messaging protocol -------------------------------------------
 
   // Must match protocolVersion in SafariWebExtensionHandler.swift.
-  const NATIVE_PROTOCOL = 3;
+  const NATIVE_PROTOCOL = 4;
   const NATIVE_APP = "com.jemielttf.XMediaAssist";
 
   // Native error codes (MediaDownloadError.messageCode) -> localized message keys.
@@ -107,6 +107,7 @@
 
   // --- Post metadata -------------------------------------------------------
 
+  // Only the legacy Node canary still contacts this endpoint directly.
   function syndicationURL(id) {
     if (!isPostId(id)) throw new Error(t("invalid_post_id"));
 
@@ -313,14 +314,36 @@
     return prefix + t("progress_preparing");
   }
 
-  // --- Background side: fetch metadata and save each media item natively ----
+  // --- Background side: resolve metadata and save each media item natively --
+
+  async function resolvePost(postId, sendNative, timeout) {
+    if (!isPostId(postId)) throw new Error(t("invalid_post_id"));
+
+    let reply;
+    try {
+      reply = await withTimeout(() => sendNative({ type: "resolvePost", postId }), timeout, "resolve timeout");
+    } catch {
+      throw new Error(t("post_network_failed"));
+    }
+
+    if (reply?.ok === true) return reply.post;
+    if (reply?.errorCode === "post_http" && Number.isInteger(reply.httpStatus) &&
+        reply.httpStatus >= 400 && reply.httpStatus <= 599) {
+      if (reply.httpStatus === 429) throw new Error(t("rate_limited"));
+      throw new Error(t("post_http_failed", [reply.httpStatus]));
+    }
+    if (reply?.errorCode === "busy") throw new Error(t("save_busy"));
+    if (reply?.errorCode === "post_unavailable") throw new Error(t("post_unavailable"));
+    if (reply?.errorCode === "post_response_invalid") throw new Error(t("post_response_invalid"));
+    throw new Error(t("post_network_failed"));
+  }
 
   // Never throws: returns { ok, saved, warnings, error? } so partial saves stay visible.
   // `onItem` is told which media item ({ index, count, basename }) is being saved.
   async function downloadPost(postId, {
-    fetchImpl = fetch,
     sendNative,
     connectionTimeout = 15000,
+    resolveTimeout = 25000, // Native lookup expires after 20 seconds.
     downloadTimeout = 650000,
     format = "auto",
     gifOptions,
@@ -334,28 +357,7 @@
       const baseGIFOptions = await pingNative(sendNative, connectionTimeout, t("native_unavailable"));
       const resolvedGIFOptions = validateGIFOptions(gifOptions === undefined ? baseGIFOptions : gifOptions);
 
-      let response;
-      try {
-        response = await fetchImpl(syndicationURL(postId), {
-          credentials: "omit",
-          redirect: "error",
-          referrerPolicy: "no-referrer",
-          cache: "no-store",
-          signal: AbortSignal.timeout(20000)
-        });
-      } catch {
-        throw new Error(t("post_network_failed"));
-      }
-
-      if (response.status === 429) throw new Error(t("rate_limited"));
-      if (!response.ok) throw new Error(t("post_http_failed", [response.status]));
-
-      let data;
-      try {
-        data = await response.json();
-      } catch {
-        throw new Error(t("post_response_invalid"));
-      }
+      const data = await resolvePost(postId, sendNative, resolveTimeout);
 
       // Save sequentially; stop at the first failure and keep what was already saved.
       const media = extractMedia(data, postId);

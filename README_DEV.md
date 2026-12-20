@@ -7,7 +7,7 @@ Xに投稿された動画はMP4、GIFアニメはgifskiでGIFへ変換してMac�
 
 - Xの動画付き投稿に「動画を保存」を追加。タイムラインの追加読み込み・投稿DOMの再利用に追従します。
 - Safariのツールバーボタンから、投稿URLを入力して保存することもできます。形式は既定の「Auto」のほか「MP4」を選べます。この選択はポップアップを開いている間だけ有効で、投稿内ボタンは常にAutoです。
-- 公開Syndication応答の `mediaDetails[].video_info.variants` から最高ビットレートのMP4を選択します。同値・未指定の場合はURL中の解像度を比較します。
+- Xの公式埋め込みが取得した公開Syndication応答の `mediaDetails[].video_info.variants` から最高ビットレートのMP4を選択します。同値・未指定の場合はURL中の解像度を比較します。
 - 複数メディアは順次保存。静止画を除き、元のメディア番号を保持します。
 - 保存先は `~/Downloads/投稿者-投稿ID-メディア番号.mp4` または `.gif`。同名ファイルは上書きせず、拡張子の前に半角スペースと数字を付け、`投稿者-投稿ID-メディア番号 2.mp4`、`投稿者-投稿ID-メディア番号 3.mp4` のように保存します。
 - 通信と保存の失敗を画面表示。途中まで保存できた場合は、そのファイル名を表示します。
@@ -47,7 +47,7 @@ CodexのRunボタンも同じコマンドを実行します。アプリは `buil
 
 1. 上記のローカル設定でTeam IDを指定し、そのTeamの開発用証明書をXcodeで利用できる状態にします。本体とExtensionの両ターゲットは同じTeamと自動署名設定を使用し、スクリプトもアドホック署名への上書きは行いません。本体のBundle Identifierは `com.jemielttf.XMediaAssist`、Extensionは `com.jemielttf.XMediaAssist.Extension` です。
 2. 案内アプリのボタンからSafariの拡張機能設定を開き、**X Media Assist** を有効にします。見つからない場合はアプリを起動し直し、Safariの設定を開き直してください。
-3. 使用するSafariプロファイルで有効にし、Xと `cdn.syndication.twimg.com` へのアクセスを許可してください。
+3. 使用するSafariプロファイルで有効にし、`x.com` へのアクセスを許可してください。
 4. 投稿を開き直し、投稿内の「動画を保存」、またはツールバーの拡張ボタンから保存します。
 5. 完了表示までタブ・ポップアップを開いておいてください。途中で閉じた場合や通信が切れた場合は、再試行前にダウンロードフォルダを確認してください。
 
@@ -91,20 +91,22 @@ node script/check_syndication.mjs       # Syndicationの疎通確認（実通信
 
 共通CSSの正本は `Docs/layout/style.css` です。画面のレイアウトは `Tests/localization-fixture.html` で実際のHTMLとCSSを使って確認します。`Extension/popup.css` とアプリの `Resources/Style.css` はこのCSSへの相対シンボリックリンクです。管理画面の `Resources/X-Media-Assist.svg` も `X-Media-Assist.icon/Assets/X-Media-Assist.svg` への相対リンクです。リンク先はリポジトリ内で完結し、Xcodeの Copy Bundle Resources がリンクを解決して通常ファイルとしてバンドルします。CSSはリンク先の正本を編集してください。Gitのチェックアウト時はシンボリックリンクを保持してください。
 
-SafariのnativeMessagingは同梱されたApp Extensionが受信し、そのプロセスがダウンロード・変換・保存を行います。GIF基本設定のみ、両ターゲットの App Group `$(DEVELOPMENT_TEAM).com.jemielttf.XMediaAssist.shared` の UserDefaults に共有します。別の常駐ヘルパーやデータベースは導入していません。案内アプリ自体にダウンロード処理を中継する構成ではありません。
+SafariのnativeMessagingは同梱されたApp Extensionが受信し、そのプロセスが投稿情報の取得・ダウンロード・変換・保存を行います。GIF基本設定のみ、両ターゲットの App Group `$(DEVELOPMENT_TEAM).com.jemielttf.XMediaAssist.shared` の UserDefaults に共有します。別の常駐ヘルパーやデータベースは導入していません。案内アプリ自体にダウンロード処理を中継する構成ではありません。
 
 ## 多言語対応
 
 - 日本語と英語に対応し、対応する言語がない場合は英語へフォールバックします。独自の言語設定は保存しません。
 - 拡張は `Extension/_locales/{ja,en}/messages.json` と `browser.i18n.getMessage` を使います。`manifest.json` の `default_locale` は `en` です。`i18n.js` はcore/content/backgroundより前に読み込みます。画面への挿入は `textContent` を使用します。
 - 本体は `Resources/Localizable.xcstrings` を使い、`AppLocalization.swift` でメニュー文字列とWKWebView用の辞書を取得します。選択言語の翻訳テーブル全体をメインフレームのdocument開始時に渡し、単一の `Base.lproj/Main.html` に適用します。文言追加時は `Localizable.xcstrings` に日英の翻訳を追加してください。`webPayload` の個別キー更新は不要です。標準メニューの日本語訳は `ja.lproj/Main.strings` です。
-- Native MessagingはprotocolVersion 3を維持し、失敗時に `errorCode`（HTTPエラーのみ `httpStatus`）、GIFフォールバック時に `warningCode` を追加します。`progress`・`reveal`・`notify` のメッセージ、`not_found` のエラーコードも追加分で、古いネイティブ側では `invalid_request` になります（進捗は件数だけの表示に戻ります）。従来の `error` / `warning` も残し、コードを知らない組み合わせではその文言を表示します。既知コードは拡張側の辞書で翻訳し、ファイル名やGIF設定値は変更しません。
+- Native MessagingはprotocolVersion 4です。旧バージョンとの混在時は `ping` で停止します。失敗時に `errorCode`（HTTPエラーのみ `httpStatus`）、GIFフォールバック時に `warningCode` を返します。従来の `error` / `warning` も残し、コードを知らない組み合わせではその文言を表示します。既知コードは拡張側の辞書で翻訳し、ファイル名やGIF設定値は変更しません。
 - 利用者向けREADMEは `README.md` / `README.en.md`、ライセンスの案内ページは `Licenses/index.html` / `Licenses/index-en.html` です。ライセンス本文・第三者著作権表示は原文を維持します。
 - `node --test Tests/*.test.mjs` は辞書のキー・置換引数、日英の保存結果・Nativeエラー・GIFフォールバック、旧応答との互換性を確認します。`Tests/localization-fixture.html` と `Tests/content-fixture.html` はローカルHTTPサーバー（例：`python3 -m http.server 8765 --bind 127.0.0.1`。Claude Codeのプレビュー用に同じ設定を `.claude/launch.json` に置いています）で開き、`?lang=ja` / `?lang=en` で実通信・保存なしの表示確認ができます。
 
 ## 保存境界と制約
 
-- メディア取得にはログイン情報・Cookie・APIキーを使用しません。公開Syndicationのみに依存します。
+- 投稿内ボタンとポップアップは同じ取得経路を使います。接続確認後、background は `resolvePost` で投稿IDだけを渡します。Swift側は投稿ごとに非永続の `WKWebView` を作成し、Cookieを無効にしてXの公式埋め込みを読み込みます。Safariのログイン情報やAPIキーは使用しません。
+- WebViewの通信は `platform.twitter.com` の埋め込み関連リソースと `cdn.syndication.twimg.com/tweet-result` に制限します。対象フレームと投稿IDを照合し、埋め込みが受け取る公開応答から投稿者名、メディア種別・順序、MP4候補だけを取り出します。WebViewには保存権限を渡しません。
+- 投稿情報の取得は同一IDの重複を認めず、同時に最大3件です。Swift側は準備を含め20秒、backgroundは応答を25秒まで待ちます。取得が失敗した場合はダウンロードを開始せず、直接取得や認証付きAPIへの切り替えも行いません。
 - Swiftでも通信先をHTTPSの `video.twimg.com` のMP4へ再検証し、リダイレクトも同じ条件・最大3回に制限します。
 - 拡張の権限はsandbox、ネットワーク送信、Downloads書き込みです。
 - HTTP 200、Content-Type、Content-Length（ある場合）、MP4 `ftyp` ヘッダーを検査してからファイル名を確定します。完全なMP4デコード検証を毎回行うわけではありません。
@@ -114,8 +116,8 @@ SafariのnativeMessagingは同梱されたApp Extensionが受信し、そのプ�
 - 一部保存後に失敗した投稿を再試行すると、保存済みメディアも別名で再保存されます。
 - 「Finderで表示」は、保存時と同じ形式のファイル名（最大4件）だけを拡張側とネイティブ側の両方で受け付けます。ネイティブ側はダウンロードフォルダ直下の通常ファイル（シンボリックリンクを除く）に限って `NSWorkspace.activateFileViewerSelecting` へ渡します。
 - 進捗はApp Extensionのプロセス内にbasenameごとに保持し、保存完了時に破棄します。画面側は約1秒ごとにbackgroundへ `getProgress` を問い合わせ、backgroundが現在のメディア番号と、ネイティブへの `progress` の結果を返します。進捗の問い合わせが失敗しても、保存や接続確認には影響しません。
-- Syndicationは公開仕様の保証がないため、X側の変更で取得できなくなる可能性があります。認証付きAPIへの自動フォールバックは行いません。
-- 応答形式の変化を早く検知するため、GitHub Actionsの `Syndication Canary`（`.github/workflows/syndication-canary.yml`）が毎日 `node script/check_syndication.mjs` を実行します。既知の公開投稿（動画1件・GIFアニメ1件）を拡張と同じ `core.js` で解析し、選ばれたMP4にHEADリクエストを送ります。メディア本体はダウンロードしません。失敗時は1回だけ再試行し、それでも失敗すればワークフローを失敗させます。手元でも同じコマンドで確認できます。GitHubの仕様により、リポジトリに60日間動きがないと定期実行は停止します。
+- 公式埋め込み内部のXMLHttpRequestとSyndicationの応答形式は公開仕様として保証されていません。X側の変更で取得できなくなる可能性があります。
+- GitHub Actionsの `Syndication Canary`（`.github/workflows/syndication-canary.yml`）が毎日 `node script/check_syndication.mjs` を実行します。この監視は従来の直接取得を使うため、製品のWebView経路とは結果が異なる場合があります。監視の403だけでは製品の取得失敗を判断できません。既知の公開投稿（動画1件・GIFアニメ1件）を拡張と同じ `core.js` で解析し、選ばれたMP4にHEADリクエストを送ります。メディア本体はダウンロードしません。失敗時は1回だけ再試行し、それでも失敗すればワークフローを失敗させます。手元でも同じコマンドで確認できます。GitHubの仕様により、リポジトリに60日間動きがないと定期実行は停止します。
 
 ## GIF変換
 
@@ -129,7 +131,7 @@ SafariのnativeMessagingは同梱されたApp Extensionが受信し、そのプ�
 - CoreImageでorientation、原点の正規化、一様scaleの順に適用し、整数ピクセルへ切り下げた出力矩形からRGBA8へレンダリングします。端数寸法では1ピクセル未満の丸めが生じます。
 - `Shared/GIFConversionOptions.swift` が許可値と既定値を管理します。基本設定は辞書 `gifConversionOptions` として共有UserDefaultsへ保存し、Dock設定は従来の標準UserDefaultsを維持します。SwiftPMでは共有ターゲット、Xcodeでは同じファイルを両ターゲットへ組み込みます。
 - UIの「画質」は高95・中85・低70に対応します。
-- Native MessagingのprotocolVersionは3です。pingは基本設定も返し、ダウンロードには `gifOptions` をまとめて渡します。個別設定→基本設定→組み込み既定値の順で解決し、Nativeでも全項目の許可値を再検証します。ポップアップには永続設定の書き込み経路はありません。
+- `ping` は基本設定も返し、ダウンロードには `gifOptions` をまとめて渡します。個別設定→基本設定→組み込み既定値の順で解決し、Nativeでも全項目の許可値を再検証します。ポップアップには永続設定の書き込み経路はありません。
 - 両ターゲットを同じTeamで署名してください。App GroupはmacOSのTeam ID付き形式を使います。拡張のsandbox・ネットワーク・Downloads権限は維持します。
 - 手動キャンセル、GIFとMP4の両方保存は次段階です。
 

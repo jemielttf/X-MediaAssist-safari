@@ -22,20 +22,21 @@ function context(language) {
 
 const postId = "123";
 
-const fetchImpl = async () => ({
-  ok: true,
-  json: async () => ({
-    id_str: postId,
-    mediaDetails: [1, 2].map(() => ({
-      type: "animated_gif",
-      video_info: {
-        variants: [{ content_type: "video/mp4", url: "https://video.twimg.com/test.mp4" }]
-      }
-    }))
-  })
-});
+const resolvedPost = {
+  id_str: postId,
+  mediaDetails: [1, 2].map(() => ({
+    type: "animated_gif",
+    video_info: {
+      variants: [{ content_type: "video/mp4", url: "https://video.twimg.com/test.mp4" }]
+    }
+  }))
+};
 
-const native = reply => async message => message.type === "ping" ? { ok: true, protocolVersion: 3 } : reply;
+const native = reply => async message => {
+  if (message.type === "ping") return { ok: true, protocolVersion: 4 };
+  if (message.type === "resolvePost") return { ok: true, post: resolvedPost };
+  return reply;
+};
 
 test("both WebExtension catalogs cover every UI key with matching substitutions", async () => {
   assert.deepEqual(Object.keys(messages.ja).sort(), Object.keys(messages.en).sort());
@@ -116,14 +117,12 @@ test("native failures use codes in both languages, with validated HTTP arguments
       write_failed: "native_write_failed", network: "native_network"
     })) {
       const result = await c.downloadPost(postId, {
-        fetchImpl,
         sendNative: native({ ok: false, errorCode: code, error: "legacy" })
       });
       assert.equal(result.error, messages[language][key].message);
     }
 
     const result = await c.downloadPost(postId, {
-      fetchImpl,
       sendNative: native({ ok: false, errorCode: "http", httpStatus: 403 })
     });
     assert.equal(result.error, c.t("native_http", [403]));
@@ -135,7 +134,6 @@ test("native failures use codes in both languages, with validated HTTP arguments
       { errorCode: "http", httpStatus: "<script>" }
     ]) {
       const result = await c.downloadPost(postId, {
-        fetchImpl,
         sendNative: native({ ...reply, ok: false, error: "legacy" })
       });
       assert.equal(result.error, "legacy");
@@ -149,7 +147,7 @@ test("translated GIF warnings preserve saved filenames and continue to remaining
 
     for (const code of ["gif_unsupported", "gif_limit", "gif_encoding", "gif_timeout", "gif_busy", "gif_failed", "future_code"]) {
       const reply = { ok: true, filename: "original-name.mp4", warning: "legacy warning", warningCode: code };
-      const result = await c.downloadPost(postId, { fetchImpl, sendNative: native(reply) });
+      const result = await c.downloadPost(postId, { sendNative: native(reply) });
 
       assert.equal(result.ok, false);
       assert.equal(result.saved.length, 2);

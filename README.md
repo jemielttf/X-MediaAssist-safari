@@ -44,9 +44,9 @@ brew upgrade --cask jemielttf/tap/x-media-assist
 
 1. **X Media Assist.app** を起動します。
 2. 「Safariの拡張機能設定を開く」を押し、Safariの拡張機能 **X Media Assist** をオンにします。
-3. 利用するSafariプロファイルで、`x.com` と `cdn.syndication.twimg.com` へのアクセスを許可します。
+3. 利用するSafariプロファイルで、`x.com` へのアクセスを許可します。
 
-これで準備は完了です。
+保存時は、Xの公式埋め込みで公開されている投稿情報を使います。Safariのログイン情報やCookieは使用しません。
 
 表示言語は日本語・英語に対応しています。拡張機能はSafariの言語、本体アプリはmacOSのアプリの言語設定に従います。対応言語に一致しない場合は英語で表示します。アプリ独自の言語切り替え設定はありません。
 
@@ -87,7 +87,7 @@ brew upgrade --cask jemielttf/tap/x-media-assist
 
 | 対象 | 対応状況 |
 | --- | --- |
-| 公開されている投稿の動画・GIFアニメ | 保存できます |
+| 公開投稿の動画・GIFアニメ | Xの公式埋め込みでMP4が提供されている場合に保存できます |
 | 非公開・削除済み・閲覧制限のある投稿 | 保存できません |
 | 静止画・ライブ配信 | 保存できません |
 

@@ -105,7 +105,7 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
                 // Must match NATIVE_PROTOCOL in Extension/core.js.
                 respond([
                     "ok": true,
-                    "protocolVersion": 3,
+                    "protocolVersion": 4,
                     "gifOptions": try GIFPreferences.appGroup().options.message
                 ])
                 return
