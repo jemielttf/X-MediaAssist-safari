@@ -82,6 +82,7 @@ node script/check_syndication.mjs       # Syndicationの疎通確認（実通信
 | `Extension/background.js` | メッセージ送信元確認、同時実行制御、nativeMessaging |
 | `Extension/popup.*` | URL指定の保存UI |
 | `AppSupport/AppPreferences.swift` | Dock表示の設定保存、ログイン項目の登録・解除 |
+| `Native/SyndicationResolver.swift` | 公式埋め込みから公開投稿のメディア候補を取得し、投稿IDとMP4のURLを検証 |
 | `Native/GIFConverter.swift` | AVFoundationでフレーム抽出、libgifski C APIでGIF生成 |
 | `Native/MediaSave.swift` | 形式の分岐、GIF失敗時のMP4保持 |
 | `Native/MediaDownload.swift` | URLSessionでストリーム保存、応答検証、上書きしない公開処理 |

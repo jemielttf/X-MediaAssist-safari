@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		A10000000000000000000001 /* MediaDownload.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000002 /* MediaDownload.swift */; };
+		A80000000000000000000001 /* SyndicationResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A80000000000000000000002 /* SyndicationResolver.swift */; };
 		A10000000000000000000005 /* GIFConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000003 /* GIFConverter.swift */; };
 		A10000000000000000000006 /* MediaSave.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000004 /* MediaSave.swift */; };
 		A10000000000000000000008 /* Licenses in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000010 /* Licenses */; };
@@ -72,6 +73,7 @@
 
 /* Begin PBXFileReference section */
 		A10000000000000000000002 /* MediaDownload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MediaDownload.swift; path = ../../Native/MediaDownload.swift; sourceTree = "<group>"; };
+		A80000000000000000000002 /* SyndicationResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SyndicationResolver.swift; path = ../../Native/SyndicationResolver.swift; sourceTree = "<group>"; };
 		A10000000000000000000003 /* GIFConverter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = GIFConverter.swift; path = ../../Native/GIFConverter.swift; sourceTree = "<group>"; };
 		A10000000000000000000004 /* MediaSave.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MediaSave.swift; path = ../../Native/MediaSave.swift; sourceTree = "<group>"; };
 		A10000000000000000000010 /* Licenses */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Licenses; path = ../Licenses; sourceTree = SOURCE_ROOT; };
@@ -208,6 +210,7 @@
 				BFF2F2FC3061180600D8D517 /* Resources */,
 				BFF2F2F03061180600D8D517 /* SafariWebExtensionHandler.swift */,
 				A10000000000000000000002 /* MediaDownload.swift */,
+				A80000000000000000000002 /* SyndicationResolver.swift */,
 				A10000000000000000000004 /* MediaSave.swift */,
 				A10000000000000000000003 /* GIFConverter.swift */,
 				BFF2F2F23061180600D8D517 /* Info.plist */,
@@ -398,6 +401,7 @@
 			files = (
 				BFF2F2F13061180600D8D517 /* SafariWebExtensionHandler.swift in Sources */,
 				A10000000000000000000001 /* MediaDownload.swift in Sources */,
+				A80000000000000000000001 /* SyndicationResolver.swift in Sources */,
 				A30000000000000000000002 /* GIFConversionOptions.swift in Sources */,
 				A10000000000000000000006 /* MediaSave.swift in Sources */,
 				A10000000000000000000005 /* GIFConverter.swift in Sources */,
