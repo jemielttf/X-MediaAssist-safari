@@ -4,7 +4,7 @@
 // which writes the Team ID back into project.pbxproj.
 
 MARKETING_VERSION = 0.4.0
-CURRENT_PROJECT_VERSION = 37
+CURRENT_PROJECT_VERSION = 39
 DEVELOPMENT_TEAM =
 
 #include? "Signing.local.xcconfig"
